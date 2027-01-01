@@ -38,3 +38,7 @@ const navIcons=["detail","book","box","gauge","tune","discover"];
 const actionIcons={search:"search",fav:"plus",savefav:"check",to1:"book",to2:"box",to4:"shield",files:"download",zip:"zip",sample:"sample",folder:"folder",confirm:"check",install:"write",undo:"undo",measure:"gauge",prev:"back",next:"next",auth:"shield",logout:"logout",demoview:"picture",pgprev:"back",pgnext:"next",updates:"refresh",checkupdate:"refresh"};
 function playIcon(svg){if(!svg||matchMedia("(prefers-reduced-motion: reduce)").matches)return;const g=glyphs[svg.dataset.glyph];if(!g)return;for(const [part,frames] of Object.entries(g[1])){const el=svg.querySelector('[data-part="'+part+'"]');if(!el)continue;el.getAnimations().forEach(a=>a.cancel());el.animate(frames,{duration:296,easing:"cubic-bezier(.21,.68,.26,1)",fill:"none"});}}
 document.addEventListener("click",e=>{const el=e.target.closest("button,a,summary");if(el&&!el.disabled)playIcon(el.querySelector("svg[data-glyph]"));},true);
+
+// Pointer feedback starts before the action; keyboard/assistive activation uses click.
+// No artificial action delay, even when a button is removed as part of navigation.
+document.addEventListener("pointerdown",e=>{if(e.isPrimary&&e.button===0){const el=e.target.closest("button,a,summary");if(el&&!el.disabled)playIcon(el.querySelector("svg[data-glyph]"));}},true);

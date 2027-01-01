@@ -63,6 +63,8 @@ with tempfile.TemporaryDirectory() as td:
    p.screenshot(path=str(out/"07-仓库与反馈入口.png"))
    gif(uf,ud,"08-更新流程演示.gif")
    # Dark and narrow-window, keyboard focus and reduced motion.
+   p.locator("#theme").evaluate("b=>{b.click();b.click();b.click();b.click()}")
+   p.wait_for_timeout(350);assert p.locator("#theme svg").get_attribute("data-glyph")=="moon"
    p.locator("#theme").click();p.locator('#nav [data-act=to5]').click();p.wait_for_timeout(300);p.screenshot(path=str(out/"09-深色界面.png"))
    p.locator("#nav [data-act=to3]").focus();p.keyboard.press("Enter");wait_title(p,"传输测速")
    p.wait_for_timeout(400);assert p.locator("#nav [data-act=to3]").evaluate("el=>el===document.activeElement")

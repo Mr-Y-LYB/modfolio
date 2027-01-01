@@ -4,7 +4,7 @@ const cap=location.hash.slice(1)||sessionStorage.getItem("mf-cap")||"";
 if(cap)sessionStorage.setItem("mf-cap",cap);
 history.replaceState(null,"",location.pathname);
 const names=["模组详情","作者手册","安装工坊","传输测速","连接设置","发现模组"];
-let version="0.1.1", favorites=[],scope="",qtext="",results=null,offset=0, pendingURL="",page=5,M=null,U={},plan=null,folder="",installed="",gstep=0,measurements=[],timer,busy=false,updating=false,upResult=null;
+let version="0.1.1", favorites=[],scope="",qtext="",results=null,offset=0, pendingURL="",page=5,M=null,U={},plan=null,folder="",installed="",gstep=0,measurements=[],timer,themeTimer,busy=false,updating=false,upResult=null;
 const official="https://www.nexusmods.com",access=official+"/users/myaccount?tab=api",caprule="https://help.nexusmods.com/article/96-download-speed-caps-adblockers-and-different-types-of-membership";
 const repo="https://github.com/Mr-Y-LYB/modfolio",releases=repo+"/releases";
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -123,7 +123,7 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("change",async e=>{if(e.target.id!=="zipfile"||!e.target.files[0]||busy)return;busy=true;const f=e.target.files[0];plan=null;try{if(f.size>32*1024*1024)throw Error("ZIP 超过 32 MiB，请自主安装");plan=await api("preview",null,f);msg("预检通过");}catch(x){msg(x.message);}finally{busy=false;render(2);}});
 $("#utility").addEventListener("click",async e=>{
- const el=e.target.closest("button");if(el?.id==="theme"){const svg=el.querySelector("svg");document.documentElement.toggleAttribute("data-dark");const next=icon(document.documentElement.hasAttribute("data-dark")?"sun":"moon");const swap=()=>{if(svg?.isConnected){svg.outerHTML=next;}};matchMedia("(prefers-reduced-motion: reduce)").matches?swap():setTimeout(swap,300);}
+ const el=e.target.closest("button");if(el?.id==="theme"){document.documentElement.toggleAttribute("data-dark");clearTimeout(themeTimer);const swap=()=>{const svg=el.querySelector("svg");if(svg?.isConnected)svg.outerHTML=icon(document.documentElement.hasAttribute("data-dark")?"sun":"moon");};matchMedia("(prefers-reduced-motion: reduce)").matches?swap():themeTimer=setTimeout(swap,300);}
  if(el?.id==="quit"){try{await api("quit");document.body.textContent="模笺已退出。";window.close();}catch(x){msg(x.message);}}
 });
 (async()=>{try{
