@@ -1,58 +1,93 @@
-"""Render real application screens and exercise UI; only the Nexus host is a local fixture.
-Requires Python 3.10+, Pillow, Playwright, Chromium, and a Go compiler. See README.
-"""
-import os,sys,pathlib,subprocess,tempfile,time,io,json
+"""Capture current real UI and actual SVG paths/animations. Only external API replies are fixtures."""
+import os,sys,pathlib,subprocess,tempfile,time,io
 from PIL import Image,ImageDraw,ImageFont
 from playwright.sync_api import sync_playwright
-here=pathlib.Path(__file__).resolve().parents[1]; out=pathlib.Path(sys.argv[1]).resolve();out.mkdir(parents=True,exist_ok=True)
-go=os.environ.get("GO","go");fontp=os.environ.get("MF_FONT","/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
-f=lambda n:ImageFont.truetype(fontp,n); theme="#163d33"
-def slab(img,title,detail,tag):
- a=Image.new("RGB",(1000,668),"#f5f4ed");d=ImageDraw.Draw(a);d.rectangle((0,0,1000,79),fill=theme);d.text((25,9),title,font=f(23),fill="#fbf7e9");d.text((27,48),detail,font=f(13),fill="#ccdbc9");d.text((855,18),tag,font=f(15),fill="#eeb69b");im=img.resize((1000,589),Image.Resampling.LANCZOS);a.paste(im,(0,79));return a
-def png(page):return Image.open(io.BytesIO(page.screenshot())).convert("RGB")
-def savegif(frames,delays,name):
+here=pathlib.Path(__file__).resolve().parents[1];out=pathlib.Path(sys.argv[1]).resolve()
+out.mkdir(parents=True,exist_ok=True);go=os.environ.get("GO","go")
+fontp=os.environ.get("MF_FONT","/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
+f=lambda n:ImageFont.truetype(fontp,n)
+def shot(p):
+ return Image.open(io.BytesIO(p.screenshot())).convert("RGB")
+def gif(frames,delays,name):
+ frames=[x.resize((950,570),Image.Resampling.LANCZOS) if x.size!=(950,570) else x for x in frames]
  frames[0].save(out/name,save_all=True,append_images=frames[1:],duration=delays,loop=0,optimize=True,disposal=2)
-with tempfile.TemporaryDirectory() as temp:
- ready=pathlib.Path(temp)/"ready";env={**os.environ,"MODFOLIO_UI_READY":str(ready),"GOFLAGS":"-buildvcs=false"}; srv=subprocess.Popen([go,"test","-count=1","-run","^TestPreviewHarness$"],cwd=here,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+def step(p,sel,ms):
+ p.evaluate('([s,t])=>{for(const e of document.querySelectorAll(s)){for(const a of e.getAnimations({subtree:true})){a.pause();a.currentTime=t}}}',[sel,ms])
+def wait_title(p,s):
+ p.get_by_role("heading",name=s,exact=True).first.wait_for()
+with tempfile.TemporaryDirectory() as td:
+ ready=pathlib.Path(td)/"ready";env={**os.environ,"MODFOLIO_UI_READY":str(ready),"GOFLAGS":"-buildvcs=false"};srv=subprocess.Popen([go,"test","-count=1","-run","^TestPreviewHarness$"],cwd=here,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
  try:
-  for _ in range(800):
+  for _ in range(900):
    if ready.exists():break
-   if srv.poll() is not None:raise Exception(srv.stdout.read().decode())
+   if srv.poll()!=None:raise Exception(srv.stdout.read().decode())
    time.sleep(.05)
   with sync_playwright() as pl:
-   br=pl.chromium.launch(executable_path=os.environ.get("MF_CHROME","/usr/bin/chromium"),headless=True,args=["--no-sandbox","--disable-dev-shm-usage","--disable-gpu"]);page=br.new_page(viewport={"width":1250,"height":736},device_scale_factor=1,locale="zh-CN",color_scheme="light");errs=[];page.on("pageerror",lambda exc:errs.append(str(exc)));page.goto(ready.read_text());page.locator("h1").wait_for();page.wait_for_timeout(350);assert page.locator("h1").inner_text()=="发现模组";page.screenshot(path=str(out/"01-工作台.png"))
-   frames=[png(page)];hold=[1400]
-   for idx in (0,1,2,3,4,5):
-    page.locator(f"#nav [data-act=to{idx}]").click()
-    for tm,delay in ((25,65),(75,65),(150,90),(245,1250)):
-     page.evaluate('t=>{for(const a of document.querySelector("#page").getAnimations()){a.pause();a.currentTime=t}}',tm);frames.append(png(page));hold.append(delay)
-   frames=[x.resize((900,530),Image.Resampling.LANCZOS) for x in frames];savegif(frames,hold,"02-全页面动效.gif")
-   page.locator("[data-act=fav]").click();page.locator("[data-suggest=stardewvalley]").click();page.locator("[data-act=savefav]").click();page.locator("[data-scope=stardewvalley]").wait_for();page.reload();page.locator("[data-scope=stardewvalley]").click();page.locator("#query").fill("Moonleaf");page.locator("#searchForm button").click();page.locator("[data-hit]").wait_for();page.wait_for_timeout(300);page.screenshot(path=str(out/"06-搜索与游戏分区.png"));page.locator("[data-hit]").click();page.get_by_role("heading",name="模组详情",exact=True).wait_for()
-   page.locator("[data-act=to1]").first.click();page.locator("details summary").click();assert "extract" in page.locator("pre").inner_text().lower()
-   page.locator("[data-act=files]").click();assert page.locator("dialog").is_visible();page.keyboard.press("Escape");assert not page.locator("dialog").is_visible()
-   page.locator("#nav [data-act=to2]").click();page.locator("[data-act=sample]").click();page.get_by_text("Modfolio.Moonleaf",exact=False).first.wait_for();assert page.locator("[data-act=confirm]").is_disabled();page.locator("details summary").click();assert "manifest.json" in page.locator("pre").inner_text()
-   page.locator("#nav [data-act=to0]").click();page.locator("#url").fill("https://www.nexusmods.com/stardewvalley/mods/42");page.locator("[data-act=load]").click();assert page.locator("h1").inner_text()=="连接 Nexus 账户"
-   page.wait_for_timeout(4300)
-   guides=[];texts=[("01  在官方浏览器登录","核对 users.nexusmods.com；在官网输入邮箱或用户名、密码，并按账户配置完成二步验证。"),("02  打开 API Access","登录后在个人设置打开 API Access；也可直接点击此页的官方入口。"),("03  取得个人测试密钥","找到 Personal API Key，按官网提示生成或显示并复制。不要向聊天或第三方发送。"),("04  回到模笺验证","粘贴到本机掩码框并点击验证。本图使用合成测试串；不是已注册应用 SSO。"),("05  核对连接结果","检查显示的账户与会员档，再读取真实模组；离开时点击断开。本页为本地模拟成功响应。")]
+   browser=pl.chromium.launch(executable_path=os.environ.get("MF_CHROME","/usr/bin/chromium"),headless=True,args=["--no-sandbox","--disable-dev-shm-usage","--disable-gpu"])
+   p=browser.new_page(viewport={"width":1200,"height":720},device_scale_factor=1,locale="zh-CN")
+   errs=[];p.on("pageerror",lambda e:errs.append(str(e)))
+   p.goto(ready.read_text());wait_title(p,"发现模组")
+   p.wait_for_timeout(240);p.screenshot(path=str(out/"01-发现页.png"))
+   frames=[shot(p)];hold=[950]
+   for i in (0,1,2,3,4,5):
+    p.locator(f"#nav [data-act=to{i}]").click()
+    for t,ms in ((12,70),(78,90),(160,130),(330,900)):
+     step(p,"#page,#nav",t);frames.append(shot(p));hold.append(ms)
+   gif(frames,hold,"02-六页切换.gif")
+   p.locator('[data-act=fav]').click();p.locator('[data-suggest=stardewvalley]').click();p.locator('[data-act=savefav]').click();p.locator('[data-scope=stardewvalley]').wait_for();p.reload();p.locator('[data-scope=stardewvalley]').click()
+   p.locator('#query').fill('Moonleaf');p.locator('#searchForm button').click();p.locator('[data-hit]').wait_for();p.wait_for_timeout(200);p.screenshot(path=str(out/"03-搜索与收藏.png"))
+   p.locator('[data-hit]').click();wait_title(p,"模组详情");p.wait_for_timeout(220);p.screenshot(path=str(out/"04-模组详情.png"))
+   p.locator('#nav [data-act=to1]').click();p.locator("details summary").click();assert "Extract" in p.locator("pre").inner_text()
+   p.locator('#nav [data-act=to2]').click();p.locator('[data-act=sample]').click();p.get_by_text("月叶温室（演示）",exact=True).wait_for();assert p.locator('[data-act=confirm]').is_disabled();p.locator('details summary').first.click();assert 'manifest.json' in p.locator('pre').inner_text()
+   p.locator('#nav [data-act=to5]').click();p.locator('#query').fill('https://www.nexusmods.com/stardewvalley/mods/42');p.locator('#searchForm button').click();wait_title(p,"连接设置")
+   p.wait_for_timeout(300);login=[]
    for i in range(4):
-    if i:page.locator('[data-act=next]').click()
-    if i==3:page.locator("#key").fill("only-a-test-fixture")
-    page.wait_for_timeout(280);guides.append(slab(png(page),*texts[i],f"GUIDE 0{i+1}/05"))
-   page.locator('[data-act=auth]').click();page.get_by_text("演示账户（模拟验证）",exact=True).wait_for();page.wait_for_timeout(4200);guides.append(slab(png(page),*texts[4],"GUIDE 05/05"));savegif(guides,[2400]*5,"03-官网登录与连接向导.gif")
-   poster=Image.new("RGB",(1000,5*340+60),"#edf0e6");pd=ImageDraw.Draw(poster);pd.text((20,12),"模笺  /  完整账户连接流程（含模拟验证）",font=f(22),fill=theme)
-   for i,g in enumerate(guides):
-    y=60+340*i;poster.paste(g.crop((0,0,1000,79)),(0,y));poster.paste(g.crop((156,213,1000,610)).resize((573,265)),(14,y+78));pd.text((602,y+110),["官网登录：邮箱/用户名 + 密码\n按要求完成双重认证，\n客户端从不代收密码。","官网设置 → API Access\n确认域名，进入个人密钥区域。","个人测试阶段：生成 / 显示\nPersonal API Key 并复制。","返回模笺 → 粘贴 → 验证并连接\n密钥不回显、不持久保存。","核对账户与等级。\n离开时可断开；本图成功态\n是本地合成账户，不是真实登录。"][i],font=f(17),fill=theme,spacing=11)
-   poster.save(out/"04-登录步骤长图.png",optimize=True)
-   page.locator("#nav [data-act=to5]").click();page.locator("#query").fill("Moonleaf");page.locator("#searchForm button").click();page.locator("[data-hit]").filter(has_text="协议测试条目").wait_for();page.locator("[data-hit]").click();page.get_by_role("heading",name="模组详情",exact=True).wait_for();assert page.locator("#url").input_value().endswith("/42");page.locator("[data-act=load]").click();page.get_by_text("协议测试条目",exact=True).wait_for();assert page.get_by_text("176",exact=True).is_visible();assert page.get_by_role("link",name="查看评论").get_attribute("href").endswith("?tab=posts")
-   page.locator("#nav [data-act=to4]").click();page.locator("[data-act=logout]").click();page.locator("#key").wait_for()
-   page.locator("#theme").click();page.locator("#nav [data-act=to0]").click();page.wait_for_timeout(4400);page.screenshot(path=str(out/"05-深色工作台.png"));page.keyboard.press("Tab");assert page.evaluate("document.activeElement!==document.body")
-   page.emulate_media(reduced_motion="reduce");page.locator("#nav [data-act=to3]").click();assert page.locator("#page").evaluate("el=>el.getAnimations().length")==0
-   for w in (390,820,1250):
-    page.set_viewport_size({"width":w,"height":736})
+    if i:p.locator('[data-act=next]').click()
+    if i==3:p.locator('#key').fill('only-a-test-fixture')
+    p.wait_for_timeout(220);login.append(shot(p))
+   p.locator('[data-act=auth]').click();p.wait_for_selector('h2:has-text("协议测试条目")');wait_title(p,"模组详情")
+   assert p.get_by_text('176',exact=True).is_visible()
+   assert p.get_by_role('link',name='评论').get_attribute("href").endswith("?tab=posts")
+   p.locator('[data-act=files]').click();p.locator('dialog').wait_for();assert "下载前须知" in p.locator('#sheet').inner_text();p.keyboard.press("Escape");assert not p.locator('dialog').is_visible()
+   p.locator('#nav [data-act=to4]').click();p.get_by_text("演示账户（模拟验证）",exact=True).last.wait_for();p.wait_for_timeout(3700);login.append(shot(p));gif(login,[1800]*5,"05-简化连接步骤.gif")
+   p.get_by_role("button",name="断开连接").click();p.locator("#key").wait_for();p.wait_for_timeout(3700)
+   # Capture update review including real confirmation and sanitized synthetic release.
+   p.locator('#update').click();wait_title(p,"版本与更新");p.wait_for_timeout(210)
+   p.screenshot(path=str(out/"06-更新窗口.png"));uf=[shot(p)];ud=[900]
+   p.locator('#updateCheck').click();p.get_by_text("发现新版本",exact=True).wait_for()
+   p.wait_for_timeout(160);assert 'v0.1.2' in p.locator('#update-result').inner_text();uf.append(shot(p));ud.append(1700)
+   # Template is a draft open link, no issue is submitted or external page navigated.
+   p.keyboard.press("Escape")
+   href=p.get_by_role("link",name="反馈问题").get_attribute("href");assert href.startswith("https://github.com/Mr-Y-LYB/modfolio/issues/new?");assert "only-a-test-fixture" not in href
+   assert p.get_by_role("link",name="GitHub").get_attribute("href")=="https://github.com/Mr-Y-LYB/modfolio"
+   p.screenshot(path=str(out/"07-仓库与反馈入口.png"))
+   gif(uf,ud,"08-更新流程演示.gif")
+   # Dark and narrow-window, keyboard focus and reduced motion.
+   p.locator("#theme").click();p.locator('#nav [data-act=to5]').click();p.wait_for_timeout(300);p.screenshot(path=str(out/"09-深色界面.png"))
+   p.locator("#nav [data-act=to3]").focus();p.keyboard.press("Enter");wait_title(p,"传输测速")
+   p.wait_for_timeout(400);assert p.locator("#nav [data-act=to3]").evaluate("el=>el===document.activeElement")
+   p.emulate_media(reduced_motion="reduce");p.locator("#nav [data-act=to1]").click();assert p.locator("#page").evaluate("e=>e.getAnimations().length")==0
+   assert p.locator("#nav [data-act=to1] svg").evaluate("e=>e.getAnimations({subtree:true}).length")==0
+   for w in (390,820,1200):
+    p.set_viewport_size({"width":w,"height":720})
     for i in range(6):
-     page.locator(f"#nav [data-act=to{i}]").click();assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth+1"),(w,i)
-   assert not errs,errs;print("PASS: six pages, search, game filter and favorites persistence, transition frames, detail disclosure, download warning, sample archive preview + confirm gate, credential validation and logout (mock API), lookup + count + comments, keyboard, dark, reduced motion, 18 responsive combinations.")
-   page.locator("#quit").click() if page.locator("#quit").is_visible() else None
-   br.close()
+     p.locator(f"#nav [data-act=to{i}]").click();assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),(w,i)
+   # Functional animation audit on the actual glyph functions in a temporary test-only palette.
+   p.set_viewport_size({"width":1200,"height":720});p.emulate_media(reduced_motion="no-preference")
+   p.evaluate("""()=>{document.documentElement.removeAttribute('data-dark');const aside=document.querySelector('aside');aside.style.display='none';document.body.style.display='block';document.querySelector('header').style.display='none';const pp=document.querySelector('#page');pp.classList.remove('enter');pp.innerHTML='<h1>SVG 交互动效</h1><div id="palette" class="shelf" role="group"></div>';const labels={discover:'发现',detail:'详情',book:'书页',box:'内容包',gauge:'测速',tune:'设置',search:'搜索',star:'收藏',picture:'预览',download:'下载',zip:'ZIP',sample:'示例',folder:'文件夹',check:'确认',write:'安装',undo:'撤回',back:'返回',next:'前进',shield:'验证',logout:'断开',sun:'明亮',moon:'暗色',power:'退出',github:'仓库',chat:'反馈',refresh:'更新',external:'外链',close:'关闭',plus:'添加',remove:'移除'};const x=document.querySelector('#palette');x.style.cssText='display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:24px';x.innerHTML=Object.keys(glyphs).map(k=>'<button class="card testing-icon" type="button" aria-label="'+k+'">'+icon(k)+'<span>'+labels[k]+'</span></button>').join('');x.querySelectorAll('button').forEach(b=>{b.style.cssText='height:99px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;margin:0;background:var(--panel)';b.querySelector('svg').style.cssText='width:38px;height:38px';});}""")
+   # Set properties directly via DOM; not arbitrary inline CSS/JS in production.
+   stat=p.evaluate("""()=>({icons:[...document.querySelectorAll('.testing-icon')].length,allAnimated:Object.values(glyphs).every(g=>Object.keys(g[1]).length>0)})""")
+   assert stat["icons"]==30 and stat["allAnimated"],stat
+   baseline=shot(p);gifFrames=[baseline];gifDelays=[450]
+   for tm in (15,55,100,145,190,235,280,296):
+    p.evaluate("""t=>{document.querySelectorAll('.testing-icon').forEach(b=>{b.click();for(const a of b.getAnimations({subtree:true})){a.pause();a.currentTime=t;}})}""",tm)
+    gifFrames.append(shot(p));gifDelays.append(45 if tm<296 else 600)
+   gif(gifFrames,gifDelays,"10-SVG图标动效.gif")
+   results=p.evaluate("""()=>{let count=0;for(const b of document.querySelectorAll('.testing-icon')){for(const a of b.getAnimations({subtree:true})){a.cancel()}b.click();if(b.getAnimations({subtree:true}).length)count++}return count}""")
+   assert results==30,results;p.wait_for_timeout(420);assert p.evaluate("document.querySelector('#palette').getAnimations({subtree:true}).length")==0
+   p.emulate_media(reduced_motion="reduce");assert p.evaluate("""()=>{document.querySelectorAll('.testing-icon').forEach(b=>b.click());return document.querySelector('#palette').getAnimations({subtree:true}).length}""")==0
+   assert not errs,errs
+   print("PASS: 6 real pages · 18 layouts · search, game favorites across reload, detail, author, download reminder, actual sample preview, disabled install confirmation, synthetic login/logout, repo and draft bug URL, new release panel, theme, keyboard focus, 30 SVG click animations + cleanup + reduced motion.")
+   browser.close()
  finally:
   if srv.poll() is None:srv.terminate()

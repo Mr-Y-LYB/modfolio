@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const ver = "0.1.0"
+const ver = "0.1.1"
 
 type profile struct {
 	Name    string `json:"name"`

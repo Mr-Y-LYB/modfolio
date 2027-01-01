@@ -1,1 +1,9 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>模笺 · Modfolio</title><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head><body><aside><div class="brand"><i>◩</i><strong>模笺<small>MODFOLIO</small></strong></div><span class="navlabel">工作空间</span><nav id="nav"></nav><div class="spacer"></div><button id="theme" class="side">◐　切换明暗</button><button id="quit" class="side">⏻　退出工作台</button><div class="build">PRIVATE PREVIEW<br><b>Windows · v0.1.0</b></div></aside><main><header><span>工作空间　／　<b id="crumb"></b></span><span class="status"><em></em><span id="connection">离线演示</span></span></header><section id="page" tabindex="-1"></section></main><dialog id="dialog"><form method="dialog"><button class="close" aria-label="关闭">×</button></form><article id="sheet"></article></dialog><div id="toast" role="status" aria-live="polite"></div></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>模笺 · Modfolio</title><link rel="stylesheet" href="style.css"><script src="icons.js" defer></script><script src="app.js" defer></script></head>
+<body>
+<aside><div class="brand"><i aria-hidden="true">◩</i><strong>模笺</strong></div><nav id="nav" aria-label="主导航"></nav><div class="spacer"></div><div class="utility" id="utility"></div></aside>
+<main><header><div class="header-title"><b id="crumb"></b></div><div class="header-actions"><span class="status" id="connection"></span><button id="update" class="tool" data-act="updates" aria-label="版本与更新" title="版本与更新"></button></div></header>
+<section id="page" tabindex="-1"></section></main>
+<dialog id="dialog"><form method="dialog"><button class="close" aria-label="关闭" id="close"></button></form><article id="sheet"></article></dialog><div id="toast" role="status" aria-live="polite"></div>
+</body></html>

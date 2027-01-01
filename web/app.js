@@ -1,49 +1,133 @@
 "use strict";
 const $=s=>document.querySelector(s),p=$("#page"),dg=$("#dialog"),sh=$("#sheet");
-const cap=location.hash.slice(1)||sessionStorage.getItem("mf-cap")||"";if(cap)sessionStorage.setItem("mf-cap",cap);history.replaceState(null,"",location.pathname);
-const names=["模组详情","作者手册","安装工坊","传输测速","连接设置","发现模组"], en=["WORKSPACE / 01","AUTHOR NOTES / 02","INSTALL STUDIO / 03","TRANSFER LAB / 04","CONNECTION / 05","DISCOVER / 00"];
-const icons=['<path d="m3 10 9-7 9 7v11H4z"/><path class="t" d="M9 20v-7h6v7"/>','<path d="M12 5Q7 2 3 4v15q5-2 9 1 4-3 9-1V4q-4-2-9 1v15"/><path class="t" d="M6 8l3 1m6 0 3-1"/>','<path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10"/><path class="t" d="m7 5 9 4"/>','<path d="M3 19V5m0 14h18"/><path class="t" d="m6 15 4-5 4 2 5-7"/>','<path d="M5 7h14M5 17h14"/><circle class="t" cx="9" cy="7" r="3"/><circle class="t" cx="15" cy="17" r="3"/>'];
-icons.push('<path d="M12 3 4 6v5q0 7 8 10 8-3 8-10V6z"/><path class="t" d="M8 12h8"/>','<path d="M3 18a9 9 0 1 1 18 0z"/><path class="t" d="m12 14 4-5"/>','<path d="m3 7 5 3 4-6 4 6 5-3-3 12H6z"/><path class="t" d="M8 16h8"/>');
-icons.push('<circle cx="10" cy="10" r="7"/><path class="t" d="m15 15 6 6m-14-11 2-3 3-1"/>');
-const svg=i=>'<svg viewBox="0 0 24 24" class="ico" aria-hidden="true">'+icons[i]+'</svg>';
-function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-const actionGlyphs={ search:['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z','m16 16 5 5'],fav:['m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z','m17 4 3 3m0-3-3 3'],pick:['M4 5h11v14H4z','m14 10 3 3 4-4'],
- to1:['M5 3h11l3 3v15H5z','M8 10h8m-8 4h5'],to2:['m4 8 8-4 8 4v11H4z','M8 12h8m-4-4v8'],load:['M4 4h10v10H4z','m13 14 4 4m-5-6a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],files:['M3 7h7l2 2h9v11H3z','M14 11v6m-3-3 3 3 3-3'],zip:['M5 3h10l4 4v14H5z','M10 4v7m0 2v3h3v-3z'],sample:['m12 3 8 5v9l-8 5-8-5V8z','m8 12 3 2 5-5'],folder:['M3 7V5h7l2 2h8v4','M3 10h18l-3 9H4z'],confirm:['M4 3h10l4 4v14H4z','m8 14 2 2 5-5'],install:['M3 14v6h18v-6','M12 3v12m-5-5 5 5 5-5'],undo:['M8 5 3 10l5 5','M4 10h9q6 0 6 7'],measure:['M3 18a9 9 0 1 1 18 0z','m12 14 5-6'],prev:['m13 5-7 7 7 7','M7 12h14'],next:['m11 5 7 7-7 7','M4 12h13'],focuskey:['M4 5h16v14H4z','M9 9v6m3-3h5'],auth:['M12 3 4 6v5q0 7 8 10 8-3 8-10V6z','m8 12 3 3 5-6'],logout:['M13 3H4v18h9','M9 12h12m-4-4 4 4-4 4']};function actionIcon(a){const x=actionGlyphs[a];return x?'<svg class="ico mini" viewBox="0 0 24 24" aria-hidden="true"><path d="'+x[0]+'"/><path class="t" d="'+x[1]+'"/></svg>':''}
-const fmt=v=>v==null?"未提供":Number(v).toLocaleString("zh-CN");
-let favorites=[],scope="",qtext="",results=null,offset=0;let pendingURL="",page=5,M=null,U={},plan=null,folder="",installed="",gstep=0,measurements=[],to, busy=false;
-function msg(s){$("#toast").textContent=s;clearTimeout(to);to=setTimeout(()=>$("#toast").textContent="",4200)}
-async function api(action,value,file,object=false){let r=await fetch("/api/"+action,{method:"POST",headers:{"X-Modfolio-Session":cap,"Content-Type":file?"application/octet-stream":"application/json"},body:file||JSON.stringify(object?value:{value:value??""})});if(r.status===403)throw Error("会话已失效，请从 Windows 客户端重新打开");let j=await r.json();if(!r.ok)throw Error(j.error||"操作未完成");return j.data}
-const btn=(a,t,pri=false,disabled=false)=>'<button '+(disabled?'disabled ':'')+'class="btn '+(pri?'primary':'')+'" data-act="'+a+'">'+actionIcon(a)+t+'</button>';
-const link=(u,t,pri=false)=>'<a class="btn '+(pri?'primary':'')+'" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+t+' ↗</a>';
-const card=(title,body,k="")=>'<article class="card">'+(k?'<span class="kicker">'+k+'</span>':'')+'<h2>'+title+'</h2>'+body+'</article>';
-const row=(i,t,s)=>'<div class="row"><em>'+svg(i)+'</em><div><strong>'+t+'</strong><small>'+s+'</small></div></div>';
-const item=(i,t,s)=>'<div class="item"><span class="num">'+String(i).padStart(2,"0")+'</span><div><strong>'+esc(t)+'</strong><p>'+esc(s)+'</p></div></div>';
-const heading=(n,title,sub)=>'<span class="eyebrow">MODFOLIO　·　'+en[n]+'</span><h1>'+title+'</h1><p class="sub">'+sub+'</p>';
+const cap=location.hash.slice(1)||sessionStorage.getItem("mf-cap")||"";
+if(cap)sessionStorage.setItem("mf-cap",cap);
+history.replaceState(null,"",location.pathname);
+const names=["模组详情","作者手册","安装工坊","传输测速","连接设置","发现模组"];
+let version="0.1.1", favorites=[],scope="",qtext="",results=null,offset=0, pendingURL="",page=5,M=null,U={},plan=null,folder="",installed="",gstep=0,measurements=[],timer,busy=false,updating=false,upResult=null;
 const official="https://www.nexusmods.com",access=official+"/users/myaccount?tab=api",caprule="https://help.nexusmods.com/article/96-download-speed-caps-adblockers-and-different-types-of-membership";
-const how=[["在官网登录","只在 Nexus Mods 的官方浏览器页面输入用户名、密码或两步验证码。本应用不收集它们。"],["打开 API Access","登录后进入个人设置的 API Access 页，找到 Personal API Key。此个人密钥仅用于单人测试；不是已注册应用的 SSO。"],["复制个人测试密钥","在官方页面选择生成或显示个人 API Key，复制后直接回到此应用。不要发到聊天、截图或第三方网页。"],["返回模笺完成验证","粘贴到掩码框并点击“验证并连接”。客户端只请求官方 /users/validate；验证成功显示账号与会员类型。退出后不保留 Key。"]];
-function actions(x){return '<div class="actions">'+x+'</div>'}
-function page0(){const u=M.Demo;return heading(0,"模组详情","核对作者、版本和文件，再决定怎么安装。")+'<div class="hero"><article><span class="tag">'+(u?"本地演示 · 虚构模组":"Nexus Mods · 官方元数据")+'</span><h2>'+esc(M.Name)+'</h2><p>'+esc(M.Summary||"作者未提供简述")+'</p><p class="meta muted">'+esc(M.Author||"未知作者")+'　/　v'+esc(M.Version||"—")+'</p>'+actions(btn("to1","查看安装手册",true)+btn("to2","安装工坊"))+'</article><img alt="'+(M.Picture?"来自官方 API 的模组主图":"模笺原创插画，非模组截图")+'" src="'+esc(M.Picture||"garden.svg")+'"></div><div class="band"><input id="url" value="'+esc(pendingURL)+'" type="url" aria-label="Nexus 模组链接" placeholder="粘贴 N 网模组链接：nexusmods.com/…/mods/…">'+btn("load","读取条目",true)+'</div><div class="grid">'+card("条目速览",'<div class="stats"><div><b>'+fmt(M.Downloads)+'</b><small>总下载次数</small></div><div><b>'+fmt(M.Endorsements)+'</b><small>认可数</small></div></div><p class="hint">'+(u?"演示数值，不代表真实下载或评论。":esc(M.Notice||"来源：Nexus 官方 API，本次手动读取。"))+'</p>',"MOD SIGNALS")+card("社区与文件",'<p class="hint">评论保留在作者的官方帖子页，不抓取或转存。</p>'+actions(u?link(official,"浏览官网"):link(M.URL+"?tab=posts","查看评论")+btn("files","下载文件")+(M.UploaderProfile?link(M.UploaderProfile,"上传者主页"):"")),"COMMUNITY")+'</div>'}
+const repo="https://github.com/Mr-Y-LYB/modfolio",releases=repo+"/releases";
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+const fmt=v=>v==null?"未提供":Number(v).toLocaleString("zh-CN");
+function msg(s){$("#toast").textContent=s;clearTimeout(timer);timer=setTimeout(()=>$("#toast").textContent="",3600);}
+async function api(action,value,file,object=false){
+ let r=await fetch("/api/"+action,{method:"POST",headers:{"X-Modfolio-Session":cap,"Content-Type":file?"application/octet-stream":"application/json"},body:file||JSON.stringify(object?value:{value:value??""})});
+ if(r.status===403)throw Error("会话已失效，请重新打开应用");
+ let j=await r.json();if(!r.ok)throw Error(j.error||"操作未完成");return j.data;
+}
+const btn=(a,t,pri=false,disabled=false,glyph=actionIcons[a])=>'<button type="button" '+(disabled?'disabled ':'')+'class="btn '+(pri?'primary':'')+'" data-act="'+a+'">'+(glyph?icon(glyph,true):"")+esc(t)+'</button>';
+const link=(u,t,pri=false,glyph="external")=>'<a class="btn '+(pri?'primary':'')+'" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+icon(glyph,true)+esc(t)+'</a>';
+const card=(title,body)=>'<article class="card">'+(title?'<h2>'+esc(title)+'</h2>':"")+body+'</article>';
+const actions=x=>'<div class="actions">'+x+'</div>';
+const title=(text,extra="")=>'<div class="page-title"><h1>'+esc(text)+'</h1>'+extra+'</div>';
+const tag=x=>'<span class="tag">'+esc(x)+'</span>';
+const rule=x=>'<div class="rule">'+esc(x)+'</div>';
+const detail=(t,b)=>'<details><summary>'+esc(t)+'</summary>'+b+'</details>';
+const hint=x=>'<p class="hint">'+esc(x)+'</p>';
+const row=(kind,t,s)=>'<div class="row"><em>'+icon(kind)+'</em><div><strong>'+esc(t)+'</strong><small>'+esc(s)+'</small></div></div>';
+const item=(i,t,s)=>'<li class="item"><span class="num">'+String(i).padStart(2,"0")+'</span><div><strong>'+esc(t)+'</strong><p>'+esc(s)+'</p></div></li>';
 const translated={"Requires SMAPI and Content Patcher.":"需要先安装 SMAPI 和 Content Patcher。","Back up your save before installing.":"安装前备份游戏存档。","Extract the Moonleaf folder into Stardew Valley/Mods.":"将 Moonleaf 文件夹解压至 Stardew Valley/Mods。","Launch the game through SMAPI.":"通过 SMAPI 启动游戏。","Do not combine this pack with another greenhouse recolor.":"不要同时使用其他温室改色包。"};
-function localize(text){if(translated[text])return translated[text];let a;for(const [re,fn] of [[/^Requires? ([\w .,+-]+)\.?$/i,x=>"前置要求："+x],[/^Back ?up your saves? before (?:installation|installing)\.?$/i,()=>"安装前备份存档。"],[/^Extract (?:the )?([\w ._/-]+) (?:to|into) ([\w ._/:\\-]+)\.?$/i,(x,y)=>"将 "+x+" 解压到 "+y],[/^Launch (?:the )?game (?:via|through|with) ([\w ._-]+)\.?$/i,x=>"通过 "+x+" 启动游戏。"]]){a=text.match(re);if(a)return fn(...a.slice(1).map(x=>x.replace(/\.$/,"")))}return text}
-function instructionList(){return M.Steps?.length?M.Steps.map((s,i)=>item(i+1,s.Label,localize(s.Text))).join(""):'<p class="rule">未识别到作者的安装条目，不生成推测步骤。请查看完整描述、Requirements 与 Files。</p>'}
-function page1(){return heading(1,"作者安装手册","每一条提醒都能回到作者原文，版本和前置不靠猜。")+'<div class="grid">'+card(esc(M.Name),'<p class="hint">来源：'+esc(M.Author||"未注明作者")+'　·　'+(M.Demo?'演示说明':'官方描述')+'</p><div class="list">'+instructionList()+'</div>',"EXTRACTED CHECKLIST")+card("保留上下文",'<p>关键词提取＋确定性中文模板。无法可靠翻译的句子保留原文；这不是整篇翻译。</p><details><summary>展开完整作者描述</summary><pre>'+esc(M.Description||"无公开描述")+'</pre></details><div class="rule">依赖、兼容性和安装顺序以作者最新原文为准。不会执行说明中的命令。</div>'+actions((M.Demo?"":link(M.URL,"查看作者页面"))+btn("files","继续到文件",true)),"SOURCE OF TRUTH")+'</div>'}
-function page2(){let info=plan?'<div class="rule"><strong>'+esc(plan.Name)+'</strong> · v'+esc(plan.Version)+'<br>'+esc(plan.ID)+'　/　'+plan.Files.length+' 个文件 · '+fmt(plan.Size)+' B</div><details><summary>查看目标文件清单</summary><pre>'+esc(plan.Files.join("\n"))+'</pre></details>':'<p>选择从官网合法下载的 ZIP。预检只读，不会写入游戏目录。</p>';return heading(2,"安装工坊","下载与安装分开。先预览目标，确认后才写入。")+'<div class="grid">'+card("本地内容包",'<p class="hint">首版配方：星露谷物语 · SMAPI / Content Patcher 纯数据包</p>'+info+actions(btn("zip","选择 ZIP",true)+btn("sample","载入演示包"))+'<input type="file" id="zipfile" class="off" accept=".zip">'+row(2,"目标游戏目录",esc(folder||"尚未选择"))+actions(btn("folder","选择游戏目录")+btn("confirm","一键安装",true,!folder||!plan))+(installed?'<p class="badge">已安装 '+esc(installed)+'</p>'+btn("undo","撤回本次安装"):""),"PLAN → CONFIRM")+card("自主安装",'<p>适用于其他游戏、FOMOD、含脚本或 DLL 的模组。由你按作者说明操作。</p>'+actions(btn("to1","打开作者手册")+btn("files","官方文件页"))+'<div class="rule">不覆盖同名目录；拒绝链接、特殊路径和可执行文件。撤回将未改动的本次安装移出 Mods 原样留存。</div>',"MANUAL ROUTE")+'</div>'}
-function page3(){return heading(3,"传输测速","分清官方规则、实验室吞吐与真实账户下载速度。")+'<div class="grid">'+card("测量本次官方传输",'<p>在官网从当前模组文件页获取 nxm 链接；保持其完整性，不要分享。每次最多读取 8 MB，仅测一次，不保存文件。</p><input id="nxm" type="password" autocomplete="off" aria-label="官网 nxm 票据" placeholder="nxm://…（仅内存）">'+actions(btn("measure","开始测速",true)+btn("files","获取官方文件"))+(measurements.length?'<div class="rule"><span class="metric">'+measurements[0].MBps.toFixed(2)+'</span> MB/s<br>本次实测 · '+fmt(measurements[0].Bytes)+' B · '+measurements[0].Seconds.toFixed(3)+' 秒 · 含首字节等待</div>':'<p class="hint">尚无本账户实测记录；不以模拟测速代替。</p>'),"ON DEMAND")+card("官方限速参考",row(5,"约 1.5 MB/s","普通用户 · 启用广告拦截")+row(6,"约 3 MB/s","普通用户 · 未拦截广告；另有作者 / Supporter 档")+row(7,"平台不限速","Premium · 实际仍受节点、网络及设备影响")+link(caprule,"查看规则"),"REFERENCE · MB = 1,000,000 B")+'</div>'}
-function guide(){return '<div class="guideDots">'+how.map((_,i)=>'<i class="'+(i<=gstep?'on':'')+'"></i>').join("")+'</div><span class="eyebrow">STEP　0'+(gstep+1)+' / 04</span><h2>'+how[gstep][0]+'</h2><p>'+how[gstep][1]+'</p>'+actions((gstep===0?link("https://users.nexusmods.com/auth/sign_in","前往官网登录"):gstep===1||gstep===2?link(access,"打开 API Access"):"")+(gstep>0?btn("prev","上一步"):"")+(gstep<3?btn("next","下一步",true):btn("focuskey","去验证",true)))}
-function page4(){return heading(4,"连接 Nexus 账户","测试版不代收密码，不保存密钥，也不代替官网登录。")+'<div class="grid">'+card("连接向导",guide(),"OFFICIAL HANDOFF")+card(U.name?"已验证账户":"本机验证",U.name?'<p class="badge">'+esc(U.name)+'</p><p>'+ (U.is_premium?"Premium 会员":"普通或非 Premium 账户")+'</p>'+btn("logout","断开连接"):'<label for="key">Personal API Key</label><input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="只在本机输入"><p class="hint">只由本机发送给 api.nexusmods.com。退出工作台后清除。</p>'+actions(btn("auth","验证并连接",true)),"PRIVATE TEST BUILD")+'</div>'}
+function localize(text){
+ if(translated[text])return translated[text];let a;
+ for(const [re,fn] of [[/^Requires? ([\w .,+-]+)\.?$/i,x=>"前置要求："+x],[/^Back ?up your saves? before (?:installation|installing)\.?$/i,()=>"安装前备份存档。"],[/^Extract (?:the )?([\w ._/-]+) (?:to|into) ([\w ._/:\\-]+)\.?$/i,(x,y)=>"将 "+x+" 解压到 "+y],[/^Launch (?:the )?game (?:via|through|with) ([\w ._-]+)\.?$/i,x=>"通过 "+x+" 启动游戏。"]]){
+  a=text.match(re);if(a)return fn(...a.slice(1).map(x=>x.replace(/\.$/,"")));
+ }
+ return text;
+}
+function instructionList(){return M.Steps?.length?'<ol class="list">'+M.Steps.map((s,i)=>item(i+1,s.Label,localize(s.Text))).join("")+'</ol>':rule("未识别到安装步骤，请查看作者原文。");}
+function media(pic=M.Picture){return pic?'<img class="modpic" alt="官方模组主图" src="'+esc(pic)+'">':M.Demo?'<img class="modpic" alt="原创演示插画" src="garden.svg">':'<div class="modpic blank">'+icon("picture")+'</div>';}
+function page0(){
+ return title("模组详情")+'<div class="modhead">'+media()+'<section><div class="modline">'+(M.Demo?tag("演示模组"):"")+'<span class="meta">'+esc(M.Game)+'</span></div><h2>'+esc(M.Name)+'</h2><p class="muted">'+esc(M.Author||"未知作者")+' · v'+esc(M.Version||"—")+'</p><p class="description">'+esc(M.Summary||"作者未提供简介")+'</p><div class="stats"><span><b>'+fmt(M.Downloads)+'</b> 下载</span><span><b>'+fmt(M.Endorsements)+'</b> 认可</span></div>'+actions(btn("files","下载文件",true,M.Demo)+(M.Demo?"":link(M.URL+"?tab=posts","评论",false,"chat")+(M.UploaderProfile?link(M.UploaderProfile,"上传者"):"")))+'</section></div>'+card("作者说明",detail("作者完整描述",'<pre>'+esc(M.Description||"无公开描述")+'</pre>')+(M.Demo?hint("数字与内容均为演示。"):hint(M.Notice||"数据来源：Nexus API")))+"";
+}
+function page1(){
+ return title("作者手册",M.Demo?tag("演示模组"):link(M.URL,"作者页面"))+card(M.Name,hint(M.Author||"未注明作者")+instructionList()+detail("作者原文",'<pre>'+esc(M.Description||"无公开描述")+'</pre>')+hint("仅提取可识别条目；未可靠翻译的内容保留原文。"));
+}
+function page2(){
+ let info=plan?'<div class="package"><strong>'+esc(plan.Name)+'</strong><span>v'+esc(plan.Version)+' · '+plan.Files.length+' 文件 · '+fmt(plan.Size)+' B</span></div>'+detail("文件清单",'<pre>'+esc(plan.Files.join("\n"))+'</pre>'):'<div class="droparea">'+icon("zip")+'<strong>选择下载的 ZIP</strong>'+hint("预检不会写入游戏文件。")+'</div>';
+ return title("安装工坊")+'<div class="grid install-grid">'+card("内容包",hint("支持：星露谷 · Content Patcher 纯数据 ZIP")+info+actions(btn("zip","选择 ZIP",!plan)+btn("sample","演示包"))+'<input type="file" id="zipfile" class="off" accept=".zip">')+card("安装目标",row("folder","游戏根目录",folder||"尚未选择")+actions(btn("folder","选择目录"))+rule("同名目录不覆盖。请核对包名、版本和作者说明。")+actions(btn("confirm","一键安装",true,!folder||!plan))+(installed?'<p class="badge">已安装 '+esc(installed)+'</p>'+btn("undo","撤回本次安装"):""))+'</div>'+detail("其他格式与自主安装",'<p>其他游戏、FOMOD、DLL 或脚本需自主安装。前置 SMAPI / Content Patcher 须预装；撤回仅移动未改动的本次文件。</p>'+actions(btn("to1","查看作者手册")));
+}
+function page3(){return title("传输测速")+'<div class="grid">'+card("实测",hint("粘贴当前模组官网签发的 nxm 链接；每次最多 8 MB，不保存文件。")+'<label class="sr" for="nxm">官网 nxm 票据</label><input id="nxm" type="password" autocomplete="off" placeholder="nxm://…">'+actions(btn("measure","开始测速",true))+ (measurements.length?'<div class="metric-line"><span class="metric">'+measurements[0].MBps.toFixed(2)+'</span> MB/s</div>'+hint(fmt(measurements[0].Bytes)+' B · '+measurements[0].Seconds.toFixed(3)+' 秒 · 含首字节等待'):hint("暂无实测")))+card("官方限速",row("shield","约 1.5 MB/s","普通用户 · 启用广告拦截")+row("gauge","约 3 MB/s","普通用户 · 未拦截广告")+row("star","平台不限速","Premium · 取决于实际线路")+actions(link(caprule,"官方规则")) )+'</div>';}
+const how=[["官网登录","在官网输入账户密码及验证码。", "https://users.nexusmods.com/auth/sign_in","前往官网"],["API Access","打开个人设置中的 API Access。",access,"打开设置"],["个人测试 Key","在官网生成或复制 Personal API Key。",access,"打开 API Access"],["验证连接","回到右侧输入密钥并验证。","",""]];
+function guide(){const g=how[gstep];return '<div class="guideDots">'+how.map((_,i)=>'<i class="'+(i<=gstep?'on':'')+'"></i>').join("")+'<small>'+(gstep+1)+' / 4</small></div><h3>'+g[0]+'</h3>'+hint(g[1])+actions((g[2]?link(g[2],g[3]):"")+(gstep>0?btn("prev","上一步"):"")+(gstep<3?btn("next","下一步",true):""));}
+function page4(){
+ return title("连接设置")+ (U.name?card("Nexus 账户",row("shield",U.name,U.is_premium?"Premium 会员":"非 Premium")+actions(btn("logout","断开连接"))):'<div class="grid">'+card("获取测试密钥",guide())+card("连接账户",'<label for="key">Personal API Key</label><input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="在本机粘贴">'+actions(btn("auth","验证并连接",true))+hint("仅个人测试；密钥不保存。请勿分享。") )+'</div>');
+}
 const builtins=[["stardewvalley","星露谷物语"],["skyrimspecialedition","上古卷轴 V：天际特别版"],["cyberpunk2077","赛博朋克 2077"],["astroneer","异星探险家"]];
-const gameChip=(domain,name)=>'<button class="chip '+(domain===scope?'selected':'')+'" data-scope="'+esc(domain)+'">'+esc(name)+'</button>';
-function discovery(){let hitList="";if(results){hitList=results.nodes?.length?results.nodes.map((r,i)=>'<button class="hit" data-hit="'+i+'">'+(r.pictureUrl?'<img loading="lazy" alt="" src="'+esc(r.pictureUrl)+'">':'<span class="coverlet">'+svg(2)+'</span>')+'<span><strong>'+esc(r.name)+'</strong><small>'+esc(r.game.name)+'　·　'+esc(r.author||"作者未提供")+'</small></span><b>'+fmt(r.downloads)+'<small>下载次数</small></b></button>').join(""):'<p class="rule">当前分区没有匹配结果。换个关键词或切换到全站。</p>';}
-return heading(5,"发现模组","从名字找到想玩的内容，也可以直接粘贴 N 网链接。")+'<form class="band discoverform" id="searchForm"><span class="glass">'+svg(8)+'</span><input id="query" aria-label="搜索模组" placeholder="搜索模组名称，或粘贴官方链接…" value="'+esc(qtext)+'"><button class="btn primary" type="submit">'+actionIcon("search")+'搜索</button></form><div class="shelf"><strong>我的游戏</strong>'+gameChip("","全站")+(favorites||[]).map(g=>gameChip(g.domainName,g.name)).join("")+btn("fav","管理分区")+'</div>'+(results?'<div class="card"><span class="eyebrow">'+(results.demo?"OFFLINE FIXTURE · 本地演示":"NEXUS API · 官方搜索")+'</span><h2>搜索结果　'+fmt(results.totalCount)+'</h2><div class="list">'+hitList+'</div>'+actions((offset>0?btn("pgprev","上一页"):"")+(offset+12<results.totalCount?btn("pgnext","下一页"):""))+'</div>':'<div class="hero"><article><span class="tag">从这里开始 · 原创离线样例</span><h2>月叶温室</h2><p>从作者说明到安装预检，走一遍完整流程。无需账号即可体验。</p>'+actions(btn("demoview","查看演示条目",true)+btn("to4","连接账户"))+'</article><img src="garden.svg" alt="原创温室插画"></div>')+'<div class="grid">'+card("关键词与分区",'<p>可搜英文原名、作者采用的中文名称，或直接打开官方条目链接。选中收藏分区后，搜索只看这款游戏。</p>',"FIND YOUR NEXT MOD")+card("数据从哪里来？",'<p>'+ (U.name?"官方 API，按你的搜索请求读取。":"未连接时仅可搜索原创样例，例如「月叶」；不把它当成全站结果。")+'</p>'+link(official+"/games","浏览官网"),"SOURCE")+'</div>'}
-function favSheet(){const x=(favorites||[]).map(g=>'<div class="favrow"><span>'+esc(g.name)+' <small>'+esc(g.domainName)+'</small></span><button class="btn" data-unfav="'+esc(g.domainName)+'">移除</button></div>').join("");show('<span class="eyebrow">PERSONAL SHELVES</span><h2>管理游戏分区</h2><p class="hint">只存到这台电脑，不需要登录。可以选择建议游戏，也可填官网分区名。</p>'+x+'<div class="shelf">'+builtins.map(g=>'<button class="chip" data-suggest="'+g[0]+'">'+g[1]+'</button>').join("")+'</div><label>官网分区名<input id="gd" placeholder="如 stardewvalley"></label><label>显示名称<input id="gn" placeholder="如 星露谷物语"></label>'+actions(btn("savefav","保存分区",true)))}
-async function runSearch(next=0){let v=$("#query").value.trim();if(!v){msg("请输入模组名称或官网链接");return}qtext=v;if(v.startsWith("https://")){pendingURL=v;if(!U.name){render(4);msg("先连接账户，链接已留在模组详情页");return}M=await api("load",v);render(0);return}if([...v].length<2){msg("请输入至少两个字符");return}results=await api("search",{query:v,domain:scope,offset:next},null,true);offset=next;render(5)}
-document.addEventListener("submit",async ev=>{if(ev.target.id!=="searchForm")return;ev.preventDefault();if(busy)return;busy=true;try{await runSearch()}catch(e){msg(e.message)}finally{busy=false}});
-document.addEventListener("click",async ev=>{const h=ev.target.closest("[data-hit],[data-scope],[data-suggest],[data-unfav]");if(!h||busy)return;try{if(h.dataset.scope!==undefined){scope=h.dataset.scope;results=null;qtext=$("#query").value;render(5);if(qtext)await runSearch();return}if(h.dataset.suggest){const g=builtins.find(x=>x[0]===h.dataset.suggest);$("#gd").value=g[0];$("#gn").value=g[1];return}if(h.dataset.unfav){favorites=await api("fav",{domain:h.dataset.unfav,remove:true},null,true);if(scope===h.dataset.unfav){scope="";results=null}dg.close();render(5);return}const m=results.nodes[+h.dataset.hit];M=m.url==="demo:moonleaf"?await api("demo"):await api("load",m.url);render(0)}catch(e){msg(e.message)}});
-function render(n=page){page=n;$("#crumb").textContent=names[page];$("#connection").textContent=U.name?"已连接 · "+U.name:"离线演示";$("#nav").innerHTML=[5,0,1,2,3,4].map(i=>'<button class="'+(i===page?'active':'')+'" '+(i===page?'aria-current="page"':'')+' data-act="to'+i+'">'+svg(i===5?8:i)+names[i]+'</button>').join("");p.innerHTML=[page0,page1,page2,page3,page4,discovery][page]();p.classList.remove("enter");void p.offsetWidth;p.classList.add("enter")}
-function show(s){sh.innerHTML=s;dg.showModal()}
-function limits(){return M.Demo?'<p class="rule">这是原创离线样例，没有对应的 Nexus 下载或评论。可以先在安装工坊体验预检。</p>':link(M.URL+"?tab=files","前往官网下载",true)}
-document.addEventListener("click",async e=>{const el=e.target.closest("[data-act]");if(!el)return;const a=el.dataset.act;if(a==="fav"){favSheet();return}if(a.startsWith("to")){if(dg.open)dg.close();render(+a[2]);return}if(a==="files"){show('<span class="eyebrow">BEFORE DOWNLOAD</span><h2>下载前先看这几项</h2><div class="list">'+instructionList()+'</div>'+limits()+actions(btn("to2","我已下载，去安装")));return}if(a==="confirm"){show('<span class="eyebrow">CONFIRMATION</span><h2>确认安装到此位置？</h2><p>'+esc(folder)+'/Mods/'+esc(plan.ID)+'</p><p>'+plan.Files.length+' 个文件，遇到冲突中止，不覆盖。</p>'+actions(btn("install","确认写入",true)));return}if(a==="prev"||a==="next"){gstep+=a==="prev"?-1:1;render(4);return}if(a==="focuskey"){($("#key")||$("#page")).focus();return}if(a==="zip"){$("#zipfile").click();return}if(busy)return;busy=true;el.disabled=true;
-try{if(a==="demoview"){M=await api("demo");render(0)}if(a==="savefav"){favorites=await api("fav",{domain:$("#gd").value,name:$("#gn").value},null,true);dg.close();render(5);msg("游戏分区已保存在本机")}if(a==="pgprev"||a==="pgnext"){await runSearch(Math.max(0,offset+(a==="pgnext"?12:-12)))}if(a==="load"){pendingURL=$("#url").value;if(!U.name){render(4);msg("读取真实条目前，请先连接账户");return}M=await api("load",pendingURL);render(0)}if(a==="auth"){let input=$("#key");let x=input.value;input.value="";U=await api("auth",x);x="";M=(await api("state")).mod;render(4);msg("官方账户验证成功")}if(a==="logout"){await api("logout");U={};results=null;M=(await api("state")).mod;render(4);msg("密钥已从会话清除")}if(a==="sample"){plan=await api("sample");render(2);msg("已载入原创空内容样例，尚未写入")}if(a==="folder"){folder=await api("folder");installed="";render(2)}if(a==="install"){dg.close();installed=await api("install");plan=null;render(2);msg("安装完成")}if(a==="undo"){await api("undo");installed="";render(2);msg("本次文件已完整移出 Mods")}if(a==="measure"){const input=$("#nxm"),v=input.value;input.value="";msg("正在测量官方传输…");measurements.unshift(await api("speed",v));render(3)}}catch(x){msg(x.message)}finally{busy=false;el.disabled=false}});
-document.addEventListener("change",async e=>{if(e.target.id!=="zipfile"||!e.target.files[0])return;const f=e.target.files[0];plan=null;try{if(f.size>32*1024*1024)throw Error("ZIP 超过 32 MiB，请自主安装");plan=await api("preview",null,f);msg("预检通过，尚未安装")}catch(x){msg(x.message)}render(2)});
-$("#theme").onclick=()=>document.documentElement.toggleAttribute("data-dark");$("#quit").onclick=async()=>{try{await api("quit");document.body.textContent="模笺已退出，密钥已清除。现在可以关闭窗口。";window.close()}catch(x){msg(x.message)}};
-(async()=>{try{const s=await api("state");M=s.mod;U=s.user;folder=s.game;installed=s.installed;favorites=await api("games");render(5);setInterval(()=>api("ping").catch(()=>{}),30000)}catch(x){p.textContent=x.message}})();
+const gameChip=(domain,name)=>'<button type="button" class="chip '+(domain===scope?'selected':'')+'" aria-pressed="'+(domain===scope)+'" data-scope="'+esc(domain)+'">'+esc(name)+'</button>';
+function discovery(){
+ const hits=results?.nodes?.length?results.nodes.map((r,i)=>'<button class="hit" data-hit="'+i+'">'+(r.pictureUrl?'<img loading="lazy" alt="" src="'+esc(r.pictureUrl)+'">':'<span class="coverlet">'+icon("picture")+'</span>')+'<span><strong>'+esc(r.name)+'</strong><small>'+esc(r.game.name)+' · '+esc(r.author||"作者未提供")+'</small></span><b>'+fmt(r.downloads)+'<small>下载</small></b>'+icon("next",true)+'</button>').join(""):hint("没有匹配结果");
+ const shelf='<div class="shelf"><span class="muted">我的游戏</span>'+gameChip("","全站")+favorites.map(g=>gameChip(g.domainName,g.name)).join("")+'<button type="button" class="iconbtn" data-act="fav" title="管理分区" aria-label="管理分区">'+icon("plus")+'</button></div>';
+ return title("发现模组")+ '<form class="band discoverform" id="searchForm"><input id="query" aria-label="搜索模组" placeholder="模组名称或 N 网链接" value="'+esc(qtext)+'"><button class="btn primary" type="submit">'+icon("search",true)+'搜索</button></form>'+shelf+(results?card("搜索结果 "+fmt(results.totalCount)+(results.demo?" · 演示":""),'<div class="list">'+hits+'</div>'+actions((offset>0?btn("pgprev","上一页"):"")+(offset+12<results.totalCount?btn("pgnext","下一页"):""))):U.name?'<div class="empty">'+icon("discover")+'<p>搜索模组名称，或粘贴官网链接</p></div>':card("离线演示",'<button class="hit demo-hit" data-act="demoview"><img src="garden.svg" alt="温室插画"><span><strong>月叶温室</strong><small>星露谷物语 · 演示</small></span>'+icon("next")+'</button>'+hint("连接账户后可读取真实模组。")));
+}
+function favSheet(){
+ const x=favorites.map(g=>'<div class="favrow"><span>'+esc(g.name)+' <small>'+esc(g.domainName)+'</small></span><button type="button" class="iconbtn" aria-label="移除 '+esc(g.name)+'" data-unfav="'+esc(g.domainName)+'">'+icon("remove")+'</button></div>').join("");
+ show('<h2>游戏分区</h2>'+x+'<div class="shelf">'+builtins.map(g=>'<button class="chip" type="button" data-suggest="'+g[0]+'">'+g[1]+'</button>').join("")+'</div><label>官网分区名<input id="gd" placeholder="stardewvalley"></label><label>显示名称<input id="gn" placeholder="星露谷物语"></label>'+actions(btn("savefav","保存",true)));
+}
+function feedbackURL(){const body="## 问题描述\n\n## 复现步骤\n1. \n2. \n\n## 预期 / 实际结果\n\n## 环境\n- 模笺版本：v"+version+"\n- Windows 版本：\n\n请勿附上 API Key、下载票据、登录信息或私人文件路径。";return repo+"/issues/new?title="+encodeURIComponent("[Bug] ")+"&body="+encodeURIComponent(body);}
+function utility(){
+ const sideLink=(u,t,g)=>'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer" class="side">'+icon(g)+esc(t)+'</a>';
+ $("#utility").innerHTML='<div class="utility-links">'+sideLink(repo,"GitHub","github")+sideLink(feedbackURL(),"反馈问题","chat")+'<button id="theme" type="button" class="side">'+icon(document.documentElement.hasAttribute("data-dark")?"sun":"moon")+'切换主题</button><button id="quit" type="button" class="side">'+icon("power")+'退出</button></div><span class="version">v'+esc(version)+'</span>';
+}
+function updateDetails(){
+ if(!dg.open||sh.dataset.kind!=="updates")return;
+ const x=upResult;
+ $("#update-status").textContent=updating?"正在检查…":x?x.Message:"点击检查更新";
+ const r=$("#update-result");r.innerHTML=x&&x.Status==="new"?'<div class="release"><strong>'+esc(x.Latest)+'</strong><pre>'+esc(x.Notes||"发布说明请见 GitHub")+'</pre></div>':x?.Latest?hint("最新稳定版 "+x.Latest):"";
+ $("#updateCheck").disabled=updating;
+}
+function updateSheet(){show('<h2>版本与更新</h2><div class="versionline"><div><strong>模笺</strong><p>v'+esc(version)+'</p></div><span id="update-status" role="status"></span></div><div id="update-result"></div><div class="actions"><button class="btn primary" id="updateCheck" type="button" data-act="checkupdate">'+icon("refresh",true)+'检查更新</button>'+link(releases,"发布记录")+'</div>',"updates");updateDetails();}
+function show(html,kind="generic"){sh.dataset.kind=kind;sh.innerHTML=html;if(!dg.open)dg.showModal();}
+function render(n=page){
+ page=n;$("#crumb").textContent="Modfolio";$("#connection").innerHTML='<em></em>'+esc(U.name||"未连接 Nexus");
+ document.querySelectorAll("#nav button").forEach(el=>{const active=+el.dataset.act.slice(2)===page;el.classList.toggle("active",active);if(active)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
+ p.innerHTML=[page0,page1,page2,page3,page4,discovery][page]();p.classList.remove("enter");void p.offsetWidth;p.classList.add("enter");
+}
+async function runSearch(next=0){const v=$("#query").value.trim();if(!v)throw Error("请输入模组名称或官网链接");qtext=v;
+ if(v.startsWith("https://")){pendingURL=v;if(!U.name){render(4);msg("请先连接账户");return;}M=await api("load",v);pendingURL="";render(0);return;}
+ if([...v].length<2)throw Error("请输入至少两个字符");results=await api("search",{query:v,domain:scope,offset:next},null,true);offset=next;render(5);
+}
+document.addEventListener("submit",async ev=>{if(ev.target.id!=="searchForm")return;ev.preventDefault();if(busy)return;busy=true;try{await runSearch();}catch(e){msg(e.message);}finally{busy=false;}});
+document.addEventListener("click",async ev=>{
+ const h=ev.target.closest("[data-hit],[data-scope],[data-suggest],[data-unfav]");if(!h||busy)return;busy=true;
+ try{
+  if(h.dataset.scope!==undefined){scope=h.dataset.scope;results=null;qtext=$("#query").value;render(5);if(qtext)await runSearch();return;}
+  if(h.dataset.suggest){const g=builtins.find(x=>x[0]===h.dataset.suggest);$("#gd").value=g[0];$("#gn").value=g[1];return;}
+  if(h.dataset.unfav){favorites=await api("fav",{domain:h.dataset.unfav,remove:true},null,true);if(scope===h.dataset.unfav){scope="";results=null;}dg.close();render(5);return;}
+  const m=results.nodes[+h.dataset.hit];M=m.url==="demo:moonleaf"?await api("demo"):await api("load",m.url);render(0);
+ }catch(e){msg(e.message);}finally{busy=false;}
+});
+document.addEventListener("click",async e=>{
+ const el=e.target.closest("[data-act]");if(!el)return;const a=el.dataset.act;
+ // Update panel never starts an automatic download and has no access to the Nexus key.
+ if(a==="updates"){updateSheet();return;}
+ if(a==="checkupdate"){if(updating)return;updating=true;upResult=null;updateDetails();try{upResult=await api("update");}catch(x){upResult={Status:"error",Message:"更新检查失败，请重试"};}finally{updating=false;updateDetails();}return;}
+ if(a==="fav"){favSheet();return;}
+ if(a.startsWith("to")){if(busy)return;if(dg.open)dg.close();render(+a[2]);return;}
+ if(a==="files"){if(M.Demo){msg("当前是演示模组");return;}show('<h2>下载前须知</h2>'+instructionList()+actions(link(M.URL+"?tab=files","前往官网下载",true,"download")));return;}
+ if(a==="confirm"){if(!folder||!plan)return;show('<h2>确认写入</h2><p class="path">'+esc(folder)+'/Mods/'+esc(plan.ID)+'</p>'+rule(plan.Files.length+" 个文件；发生冲突时停止。")+actions(btn("install","确认安装",true)));return;}
+ if(a==="prev"||a==="next"){gstep=Math.min(3,Math.max(0,gstep+(a==="prev"?-1:1)));render(4);return;}
+ if(a==="zip"){$("#zipfile").click();return;}
+ if(busy)return;busy=true;el.disabled=true;
+ try{
+  if(a==="demoview"){M=await api("demo");render(0);}
+  if(a==="savefav"){favorites=await api("fav",{domain:$("#gd").value,name:$("#gn").value},null,true);dg.close();render(5);msg("分区已保存");}
+  if(a==="pgprev"||a==="pgnext")await runSearch(Math.max(0,offset+(a==="pgnext"?12:-12)));
+  if(a==="auth"){const input=$("#key");let k=input.value;input.value="";U=await api("auth",k);k="";M=(await api("state")).mod;results=null;render(4);msg("已连接");if(pendingURL){let target=pendingURL;M=await api("load",target);pendingURL="";render(0);}}
+  if(a==="logout"){await api("logout");U={};results=null;M=(await api("state")).mod;render(4);msg("已断开连接");}
+  if(a==="sample"){plan=await api("sample");render(2);msg("预检通过");}
+  if(a==="folder"){folder=await api("folder");installed="";render(2);}
+  if(a==="install"){dg.close();installed=await api("install");plan=null;render(2);msg("安装完成");}
+  if(a==="undo"){await api("undo");installed="";render(2);msg("本次文件已移出 Mods");}
+  if(a==="measure"){const input=$("#nxm"),v=input.value;input.value="";msg("测速中…");measurements.unshift(await api("speed",v));render(3);}
+ }catch(x){msg(x.message);}finally{busy=false;el.disabled=false;}
+});
+document.addEventListener("change",async e=>{if(e.target.id!=="zipfile"||!e.target.files[0]||busy)return;busy=true;const f=e.target.files[0];plan=null;try{if(f.size>32*1024*1024)throw Error("ZIP 超过 32 MiB，请自主安装");plan=await api("preview",null,f);msg("预检通过");}catch(x){msg(x.message);}finally{busy=false;render(2);}});
+$("#utility").addEventListener("click",async e=>{
+ const el=e.target.closest("button");if(el?.id==="theme"){const svg=el.querySelector("svg");document.documentElement.toggleAttribute("data-dark");const next=icon(document.documentElement.hasAttribute("data-dark")?"sun":"moon");const swap=()=>{if(svg?.isConnected){svg.outerHTML=next;}};matchMedia("(prefers-reduced-motion: reduce)").matches?swap():setTimeout(swap,300);}
+ if(el?.id==="quit"){try{await api("quit");document.body.textContent="模笺已退出。";window.close();}catch(x){msg(x.message);}}
+});
+(async()=>{try{
+ const s=await api("state");version=s.version||version;M=s.mod;U=s.user;folder=s.game;installed=s.installed;favorites=await api("games");
+ $("#nav").innerHTML=[5,0,1,2,3,4].map(i=>'<button type="button" data-act="to'+i+'">'+icon(navIcons[i])+names[i]+'</button>').join("");
+ $("#update").innerHTML=icon("refresh",true)+"<span>更新</span>";$("#close").innerHTML=icon("close");utility();render(5);setInterval(()=>api("ping").catch(()=>{}),30000);
+}catch(x){p.textContent=x.message;}})();

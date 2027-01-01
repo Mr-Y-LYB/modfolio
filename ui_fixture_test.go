@@ -33,7 +33,9 @@ func TestPreviewHarness(t *testing.T) {
 		}
 	}))
 	defer up.Close()
-	s := &state{Prefs: t.TempDir(), token: nonce(), m: demoMod(), n: &api{up.URL, up.Client()}}
+	s := &state{Prefs: t.TempDir(), update: func() updateInfo {
+		return updates([]release{{Tag: "v0.1.2", Body: "演示更新内容：\n- 优化搜索和安装体验。"}})
+	}, token: nonce(), m: demoMod(), n: &api{up.URL, up.Client()}}
 	sv := httptest.NewServer(http.HandlerFunc(s.handler))
 	defer sv.Close()
 	s.host = strings.TrimPrefix(sv.URL, "http://")

@@ -32,7 +32,8 @@ func nonce() string {
 }
 
 type state struct {
-	Prefs string
+	Prefs  string
+	update func() updateInfo
 	sync.Mutex
 	key               string
 	who               profile
@@ -83,6 +84,18 @@ func (s *state) handler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "session", 403)
 		return
 	}
+	if r.URL.Path == "/api/update" {
+		s.Lock()
+		s.last = time.Now()
+		s.Unlock()
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		check := s.update
+		if check == nil {
+			check = productionUpdate
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": check()})
+		return
+	}
 	s.Lock()
 	defer s.Unlock()
 	s.last = time.Now()
@@ -122,7 +135,7 @@ func (s *state) handler(w http.ResponseWriter, r *http.Request) {
 	case "ping":
 		data = true
 	case "state":
-		data = map[string]any{"mod": s.m, "user": s.who, "game": s.game, "installed": s.rc.ID}
+		data = map[string]any{"version": ver, "mod": s.m, "user": s.who, "game": s.game, "installed": s.rc.ID}
 	case "auth":
 		var k string
 		k, e = str()

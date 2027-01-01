@@ -245,3 +245,40 @@ func TestDiscoveryAndCollections(t *testing.T) {
 		t.Fatal("untrusted media/profile")
 	}
 }
+
+func TestReleaseCheck(t *testing.T) {
+	for _, x := range []struct {
+		status             int
+		body, want, latest string
+	}{
+		{200, `[{"tag_name":"v0.2.0-beta","prerelease":true},{"tag_name":"v3.0.0","draft":true},{"tag_name":"v0.1.9"},{"tag_name":"v0.1.10","body":"- 优化"}]`, "new", "v0.1.10"},
+		{200, `[{"tag_name":"v0.1.1"}]`, "current", "v0.1.1"},
+		{200, `[{"tag_name":"v0.1.1-rc.1"},{"tag_name":"not a version"}]`, "empty", ""},
+		{200, `[]`, "empty", ""},
+		{200, `{"unexpected":true}`, "error", ""},
+		{404, `{"message":"Not Found"}`, "private", ""},
+		{401, `{}`, "error", ""}, {403, `{}`, "error", ""}, {429, `{}`, "error", ""}, {500, `{}`, "error", ""},
+	} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "" || r.Header.Get("apikey") != "" || r.Method != "GET" {
+				t.Error("credential or method")
+			}
+			if r.Header.Get("User-Agent") != "Modfolio/"+ver {
+				t.Error("version header")
+			}
+			w.WriteHeader(x.status)
+			fmt.Fprint(w, x.body)
+		}))
+		got := checkUpdate(s.Client(), s.URL)
+		s.Close()
+		if got.Status != x.want || got.Latest != x.latest {
+			t.Fatalf("case %v got %+v", x, got)
+		}
+	}
+	c := &http.Client{Timeout: 20 * time.Millisecond}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { time.Sleep(60 * time.Millisecond) }))
+	defer s.Close()
+	if a := checkUpdate(c, s.URL); a.Status != "error" {
+		t.Fatal("expected timeout")
+	}
+}
