@@ -1,0 +1,91 @@
+[
+  {
+    "width": 640,
+    "height": 480,
+    "pages": 6,
+    "grid_columns": 2,
+    "document_height": 542,
+    "modal": true,
+    "actual_pending_cancel": true
+  },
+  {
+    "width": 800,
+    "height": 600,
+    "pages": 6,
+    "grid_columns": 2,
+    "document_height": 600,
+    "modal": true,
+    "actual_pending_cancel": true
+  },
+  {
+    "width": 1280,
+    "height": 720,
+    "pages": 6,
+    "grid_columns": 3,
+    "document_height": 945,
+    "modal": true,
+    "actual_pending_cancel": true
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "pages": 6,
+    "grid_columns": 4,
+    "document_height": 1080,
+    "modal": true,
+    "actual_pending_cancel": true
+  },
+  {
+    "width": 2560,
+    "height": 1440,
+    "pages": 6,
+    "grid_columns": 5,
+    "document_height": 1440,
+    "modal": true,
+    "actual_pending_cancel": true
+  },
+  {
+    "physical": [
+      800,
+      600
+    ],
+    "scale": 1.25,
+    "css": [
+      640,
+      480
+    ],
+    "pages": 6,
+    "modal": true
+  },
+  {
+    "physical": [
+      1920,
+      1080
+    ],
+    "scale": 1.5,
+    "css": [
+      1280,
+      720
+    ],
+    "pages": 6,
+    "modal": true
+  },
+  {
+    "physical": [
+      2560,
+      1440
+    ],
+    "scale": 2.0,
+    "css": [
+      1280,
+      720
+    ],
+    "pages": 6,
+    "modal": true
+  },
+  {
+    "rapid_navigation_clicks": 31,
+    "fast_theme_clicks": 4,
+    "no_lingering_animations": true
+  }
+]

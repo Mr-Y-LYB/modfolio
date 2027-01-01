@@ -1,0 +1,55 @@
+[
+  {
+    "viewport": [
+      640,
+      480
+    ],
+    "steps": 10,
+    "bounds": true
+  },
+  {
+    "viewport": [
+      800,
+      600
+    ],
+    "steps": 10,
+    "bounds": true
+  },
+  {
+    "viewport": [
+      1280,
+      720
+    ],
+    "steps": 10,
+    "bounds": true
+  },
+  {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "steps": 10,
+    "bounds": true
+  },
+  {
+    "viewport": [
+      390,
+      640
+    ],
+    "steps": 10,
+    "bounds": true
+  },
+  {
+    "keyboard_focus": true,
+    "restart_new_origin": true,
+    "skip_persist": true,
+    "full_complete": true,
+    "replay": true,
+    "auth_error_success": true,
+    "preview_update": true,
+    "direct_connect": true,
+    "reduced_motion": true,
+    "dark": true,
+    "zero_external_requests": true
+  }
+]

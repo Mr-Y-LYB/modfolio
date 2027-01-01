@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -58,12 +59,15 @@ func measure(r io.Reader, start time.Time) (measurement, error) {
 	return measurement{n, sec, float64(n) / 1e6 / sec}, nil
 }
 func (a *api) speed(raw, key string, m mod, p profile) (measurement, error) {
+	return a.speedContext(context.Background(), raw, key, m, p)
+}
+func (a *api) speedContext(ctx context.Context, raw, key string, m mod, p profile) (measurement, error) {
 	path, e := ticket(raw, m, p)
 	if e != nil {
 		return measurement{}, e
 	}
 	var links []struct{ URI string }
-	if e = a.read(path, key, nil, &links); e != nil {
+	if e = a.readContext(ctx, path, key, nil, &links); e != nil {
 		return measurement{}, e
 	}
 	var u *url.URL
@@ -83,7 +87,7 @@ func (a *api) speed(raw, key string, m mod, p profile) (measurement, error) {
 		}
 		return nil
 	}}
-	r, _ := http.NewRequest("GET", u.String(), nil)
+	r, _ := http.NewRequestWithContext(ctx, "GET", u.String(), nil)
 	r.Header.Set("Range", "bytes=0-7999999")
 	r.Header.Set("Accept-Encoding", "identity")
 	start := time.Now()

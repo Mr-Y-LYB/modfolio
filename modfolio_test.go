@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -96,7 +97,7 @@ func TestNexusContract(t *testing.T) {
 		case "/v1/users/validate.json":
 			fmt.Fprint(w, `{"name":"fixture","is_premium":false}`)
 		case "/v1/games/stardewvalley/mods/12.json":
-			fmt.Fprint(w, `{"mod_id":12,"game_id":1303,"name":"test","author":"author","description":"Requires SMAPI 4.","available":true}`)
+			fmt.Fprint(w, `{"mod_id":12,"contains_adult_content":false,"game_id":1303,"name":"test","author":"author","description":"Requires SMAPI 4.","available":true}`)
 		case "/v2/graphql":
 			fmt.Fprint(w, `{"data":{"mod":{"downloads":12345}}}`)
 		default:
@@ -228,12 +229,12 @@ func TestDiscoveryAndCollections(t *testing.T) {
 		var j map[string]any
 		json.NewDecoder(r.Body).Decode(&j)
 		data, _ := json.Marshal(j["variables"])
-		for _, v := range []string{"Moonleaf", "WILDCARD", "stardewvalley", "EQUALS"} {
+		for _, v := range []string{"Moonleaf", "WILDCARD", "stardewvalley", "EQUALS", "\"adultContent\":[{\"op\":\"EQUALS\",\"value\":false}]", "\"op\":\"AND\""} {
 			if !strings.Contains(string(data), v) {
 				t.Error(v)
 			}
 		}
-		fmt.Fprint(w, `{"data":{"mods":{"totalCount":1,"nodes":[{"modId":42,"name":"Moonleaf","pictureUrl":"https://staticdelivery.nexusmods.com/a.jpg","game":{"domainName":"stardewvalley","name":"Stardew Valley"}}]}}}`)
+		fmt.Fprint(w, `{"data":{"mods":{"totalCount":1,"nodes":[{"modId":42,"adultContent":false,"name":"Moonleaf","pictureUrl":"https://staticdelivery.nexusmods.com/a.jpg","game":{"domainName":"stardewvalley","name":"Stardew Valley"}}]}}}`)
 	}))
 	defer srv.Close()
 	a := api{srv.URL, srv.Client()}
@@ -251,9 +252,9 @@ func TestReleaseCheck(t *testing.T) {
 		status             int
 		body, want, latest string
 	}{
-		{200, `[{"tag_name":"v0.2.0-beta","prerelease":true},{"tag_name":"v3.0.0","draft":true},{"tag_name":"v0.1.9"},{"tag_name":"v0.1.10","body":"- 优化"}]`, "new", "v0.1.10"},
+		{200, `[{"tag_name":"v0.2.0-beta","prerelease":true},{"tag_name":"v3.0.0","draft":true},{"tag_name":"v0.1.9"},{"tag_name":"v0.1.10","body":"- 优化"}]`, "new", "v0.2.0-beta"},
 		{200, `[{"tag_name":"v0.1.1"}]`, "current", "v0.1.1"},
-		{200, `[{"tag_name":"v0.1.1-rc.1"},{"tag_name":"not a version"}]`, "empty", ""},
+		{200, `[{"tag_name":"v0.1.1-rc.1"},{"tag_name":"not a version"}]`, "current", "v0.1.1-rc.1"},
 		{200, `[]`, "empty", ""},
 		{200, `{"unexpected":true}`, "error", ""},
 		{404, `{"message":"Not Found"}`, "private", ""},
@@ -280,5 +281,94 @@ func TestReleaseCheck(t *testing.T) {
 	defer s.Close()
 	if a := checkUpdate(c, s.URL); a.Status != "error" {
 		t.Fatal("expected timeout")
+	}
+}
+
+func TestPendingRequestsCancel(t *testing.T) {
+	started := make(chan struct{})
+	ended := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		select {
+		case <-r.Context().Done():
+			close(ended)
+		case <-time.After(4 * time.Second):
+			w.WriteHeader(500)
+		}
+	}))
+	defer srv.Close()
+	a := api{srv.URL, srv.Client()}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { var p profile; done <- a.readContext(ctx, "/validate", "fixture", nil, &p) }()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("not started")
+	}
+	cancel()
+	select {
+	case e := <-done:
+		if e == nil {
+			t.Fatal("unexpected success")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancellation too slow")
+	}
+	select {
+	case <-ended:
+	case <-time.After(time.Second):
+		t.Fatal("upstream context was not canceled")
+	}
+}
+
+func TestPreviewReleaseChannels(t *testing.T) {
+	rs := []release{{Tag: "docs-only", Pre: true}, {Tag: "v0.1.4-preview.2", Pre: true}, {Tag: "v0.1.4-preview.10", Pre: true}, {Tag: "v0.9.0-preview.01", Pre: true}, {Tag: "v0.2.0", Draft: true}, {Tag: "v0.1.3"}, {Tag: "v0.1.5-rc.1", Draft: true}}
+	a := updatesFor(rs, "0.1.3", true)
+	if a.Status != "new" || a.Latest != "v0.1.4-preview.10" || a.Channel != "preview" {
+		t.Fatalf("%+v", a)
+	}
+	a = updatesFor(rs, "0.1.3", false)
+	if a.Status != "current" || a.Latest != "v0.1.3" || a.Channel != "stable" {
+		t.Fatalf("%+v", a)
+	}
+	a = updatesFor([]release{{Tag: "v0.1.4", Pre: true}}, "0.1.3", true)
+	if a.Status != "new" || a.Channel != "preview" {
+		t.Fatalf("%+v", a)
+	}
+	a = updatesFor([]release{{Tag: "v0.1.3", Pre: true}}, "0.1.3", true)
+	if a.Status != "current" {
+		t.Fatalf("%+v", a)
+	}
+}
+
+func TestAgeFiltering(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v2/graphql" {
+			fmt.Fprint(w, `{"data":{"mods":{"totalCount":3,"nodes":[{"modId":1,"name":"Allowed","adultContent":false,"game":{"domainName":"stardewvalley","name":"Stardew Valley"}},{"modId":2,"name":"Restricted","adultContent":true,"pictureUrl":"https://staticdelivery.nexusmods.com/hidden.jpg","game":{"domainName":"stardewvalley","name":"Stardew Valley"}},{"modId":3,"name":"Unknown","pictureUrl":"https://staticdelivery.nexusmods.com/unknown.jpg","game":{"domainName":"stardewvalley","name":"Stardew Valley"}}]}}}`)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/1.json") {
+			fmt.Fprint(w, `{"mod_id":1,"name":"Allowed","contains_adult_content":false}`)
+		} else if strings.HasSuffix(r.URL.Path, "/2.json") {
+			fmt.Fprint(w, `{"mod_id":2,"name":"Restricted","contains_adult_content":true,"description":"blocked marker"}`)
+		} else {
+			fmt.Fprint(w, `{"mod_id":3,"name":"Unknown","description":"unknown marker"}`)
+		}
+	}))
+	defer srv.Close()
+	a := api{srv.URL, srv.Client()}
+	f, e := a.search("testing", "", 0, "fixture")
+	if e != nil || !f.Filtered || len(f.Nodes) != 1 || f.Nodes[0].Name != "Allowed" {
+		t.Fatalf("%+v %v", f, e)
+	}
+	for _, n := range []int{1, 2, 3} {
+		m, e := a.load(fmt.Sprintf("https://www.nexusmods.com/stardewvalley/mods/%d", n), "fixture")
+		if n == 1 && (e != nil || m.Name != "Allowed") {
+			t.Fatal(e, m)
+		}
+		if n > 1 && (e == nil || m.Name != "" || m.Description != "" || m.Picture != "") {
+			t.Fatal("restricted content returned")
+		}
 	}
 }

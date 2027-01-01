@@ -1,0 +1,1 @@
+PASS: built executable entry, isolated configuration; first-run marker survives process restart and random port, replay works, no account or external network.

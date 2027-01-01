@@ -1,0 +1,64 @@
+../v013-output/Modfolio.exe: PE32+ executable for MS Windows 10.00 (GUI), x86-64, 9 sections
+The .rsrc Resource Directory section:
+000  Type Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 3
+010   Entry: ID: 0x000003, Value: 0x80000028
+028    Name Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 8
+038     Entry: ID: 0x000002, Value: 0x80000078
+078      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+088       Entry: ID: 0x000409, Value: 0x000198
+198        Leaf: Addr: 0x285e238, Size: 0x00029f, Codepage: 0
+040     Entry: ID: 0x000003, Value: 0x80000090
+090      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+0a0       Entry: ID: 0x000409, Value: 0x0001a8
+1a8        Leaf: Addr: 0x285e4d8, Size: 0x00040f, Codepage: 0
+048     Entry: ID: 0x000004, Value: 0x800000a8
+0a8      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+0b8       Entry: ID: 0x000409, Value: 0x0001b8
+1b8        Leaf: Addr: 0x285e8e8, Size: 0x000577, Codepage: 0
+050     Entry: ID: 0x000005, Value: 0x800000c0
+0c0      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+0d0       Entry: ID: 0x000409, Value: 0x0001c8
+1c8        Leaf: Addr: 0x285ee60, Size: 0x0006c4, Codepage: 0
+058     Entry: ID: 0x000006, Value: 0x800000d8
+0d8      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+0e8       Entry: ID: 0x000409, Value: 0x0001d8
+1d8        Leaf: Addr: 0x285f528, Size: 0x000819, Codepage: 0
+060     Entry: ID: 0x000007, Value: 0x800000f0
+0f0      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+100       Entry: ID: 0x000409, Value: 0x0001e8
+1e8        Leaf: Addr: 0x285fd48, Size: 0x000a58, Codepage: 0
+068     Entry: ID: 0x000008, Value: 0x80000108
+108      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+118       Entry: ID: 0x000409, Value: 0x0001f8
+1f8        Leaf: Addr: 0x28607a0, Size: 0x00128b, Codepage: 0
+070     Entry: ID: 0x000009, Value: 0x80000120
+120      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+130       Entry: ID: 0x000409, Value: 0x000208
+208        Leaf: Addr: 0x2861a30, Size: 0x002381, Codepage: 0
+018   Entry: ID: 0x00000e, Value: 0x80000138
+138    Name Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+148     Entry: ID: 0x000001, Value: 0x80000150
+150      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+160       Entry: ID: 0x000409, Value: 0x000218
+218        Leaf: Addr: 0x2863db8, Size: 0x000076, Codepage: 0
+020   Entry: ID: 0x000010, Value: 0x80000168
+168    Name Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+178     Entry: ID: 0x000001, Value: 0x80000180
+180      Language Table: Char: 0, Time: 00000000, Ver: 0/0, Num Names: 0, IDs: 1
+190       Entry: ID: 0x000409, Value: 0x000228
+228        Leaf: Addr: 0x2863e30, Size: 0x0002a0, Codepage: 0
+ Resources start at offset: 0x238
+
+Sections:
+FileDescription
+Modfolio
+FileVersion
+--
+OriginalFilename
+Modfolio.exe
+ProductName
+Modfolio
+ProductVersion
+0.1.3
+VarFileInfo
+e0a31d95150275388ce54fab52edde928676e4ca9c1b5e0cf254ec631d9d75d7  ../v013-output/Modfolio.exe

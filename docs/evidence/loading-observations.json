@@ -1,0 +1,27 @@
+[
+  {
+    "operation": "auth",
+    "observed_frames": 8,
+    "observed_shape_changed": true
+  },
+  {
+    "operation": "search",
+    "observed_frames": 11,
+    "observed_shape_changed": true
+  },
+  {
+    "operation": "detail",
+    "observed_frames": 12,
+    "observed_shape_changed": true
+  },
+  {
+    "operation": "sample",
+    "observed_frames": 6,
+    "observed_shape_changed": true
+  },
+  {
+    "operation": "update",
+    "observed_frames": 10,
+    "observed_shape_changed": true
+  }
+]

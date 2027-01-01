@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
@@ -32,8 +33,9 @@ func nonce() string {
 }
 
 type state struct {
-	Prefs  string
-	update func() updateInfo
+	Prefs   string
+	update  func(context.Context) updateInfo
+	preview bool
 	sync.Mutex
 	key               string
 	who               profile
@@ -91,9 +93,9 @@ func (s *state) handler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		check := s.update
 		if check == nil {
-			check = productionUpdate
+			check = productionUpdateContext
 		}
-		json.NewEncoder(w).Encode(map[string]any{"data": check()})
+		json.NewEncoder(w).Encode(map[string]any{"data": check(r.Context())})
 		return
 	}
 	s.Lock()
@@ -108,6 +110,9 @@ func (s *state) handler(w http.ResponseWriter, r *http.Request) {
 	var data any
 	var e error
 	switch strings.TrimPrefix(r.URL.Path, "/api/") {
+	case "tour-seen":
+		e = finishTour(s.Prefs)
+		data = e == nil
 	case "games":
 		data = readGames(s.Prefs)
 	case "fav":
@@ -129,13 +134,13 @@ func (s *state) handler(w http.ResponseWriter, r *http.Request) {
 			if s.key == "" {
 				data = demoFound(v.Query, v.Domain)
 			} else {
-				data, e = s.n.search(v.Query, v.Domain, v.Offset, s.key)
+				data, e = s.n.searchContext(r.Context(), v.Query, v.Domain, v.Offset, s.key)
 			}
 		}
 	case "ping":
 		data = true
 	case "state":
-		data = map[string]any{"version": ver, "mod": s.m, "user": s.who, "game": s.game, "installed": s.rc.ID}
+		data = map[string]any{"version": ver, "preview": s.preview, "mod": s.m, "user": s.who, "game": s.game, "installed": s.rc.ID, "tourSeen": tourSeen(s.Prefs)}
 	case "auth":
 		var k string
 		k, e = str()
@@ -144,11 +149,11 @@ func (s *state) handler(w http.ResponseWriter, r *http.Request) {
 				e = errors.New("请输入有效的个人测试密钥")
 			} else {
 				var p profile
-				e = s.n.read("/v1/users/validate.json", k, nil, &p)
+				e = s.n.readContext(r.Context(), "/v1/users/validate.json", k, nil, &p)
 				if e == nil && p.Name == "" {
 					e = errors.New("未收到有效账户")
 				}
-				if e == nil {
+				if e == nil && r.Context().Err() == nil {
 					s.key = k
 					s.who = p
 					s.m = demoMod()
@@ -169,8 +174,8 @@ func (s *state) handler(w http.ResponseWriter, r *http.Request) {
 		}
 		if e == nil {
 			var m mod
-			m, e = s.n.load(q, s.key)
-			if e == nil {
+			m, e = s.n.loadContext(r.Context(), q, s.key)
+			if e == nil && r.Context().Err() == nil {
 				s.m = m
 				data = m
 			}
@@ -237,7 +242,7 @@ func (s *state) handler(w http.ResponseWriter, r *http.Request) {
 			if s.m.Demo || s.key == "" {
 				e = errors.New("请先连接账户并载入真实模组")
 			} else {
-				data, e = s.n.speed(t, s.key, s.m, s.who)
+				data, e = s.n.speedContext(r.Context(), t, s.key, s.m, s.who)
 			}
 		}
 	case "quit":

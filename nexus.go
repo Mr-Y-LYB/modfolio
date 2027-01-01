@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +16,7 @@ import (
 	"time"
 )
 
-const ver = "0.1.1"
+const ver = "0.1.3"
 
 type profile struct {
 	Name    string `json:"name"`
@@ -38,6 +39,9 @@ func newAPI() *api {
 	return &api{"https://api.nexusmods.com", &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 func (a *api) read(path, key string, body any, out any) error {
+	return a.readContext(context.Background(), path, key, body, out)
+}
+func (a *api) readContext(ctx context.Context, path, key string, body any, out any) error {
 	var b io.Reader
 	method := "GET"
 	if body != nil {
@@ -48,7 +52,7 @@ func (a *api) read(path, key string, body any, out any) error {
 		b = bytes.NewReader(v)
 		method = "POST"
 	}
-	r, e := http.NewRequest(method, a.base+path, b)
+	r, e := http.NewRequestWithContext(ctx, method, a.base+path, b)
 	if e != nil {
 		return e
 	}
@@ -66,7 +70,7 @@ func (a *api) read(path, key string, body any, out any) error {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		m := map[int]string{401: "密钥无效或已撤销，请重新验证", 403: "当前账户没有访问权限", 404: "此条目不可访问或已下架", 429: "达到官方速率限制，请稍后手动重试"}[res.StatusCode]
+		m := map[int]string{401: "密钥无效或已撤销，请重新验证", 403: "当前账户没有访问权限", 404: "此条目不可访问或已下架", 429: "达到官方速率限制，请稍后手动重试", 451: "内容受年龄或地区限制，请遵守 Nexus 官方设置"}[res.StatusCode]
 		return fmt.Errorf("官方 API %d：%s", res.StatusCode, m)
 	}
 	v, e := io.ReadAll(io.LimitReader(res.Body, 2<<20))
@@ -131,6 +135,9 @@ func steps(desc string) []step {
 	return out
 }
 func (a *api) load(raw, key string) (mod, error) {
+	return a.loadContext(context.Background(), raw, key)
+}
+func (a *api) loadContext(ctx context.Context, raw, key string) (mod, error) {
 	g, i, e := ref(raw)
 	if e != nil {
 		return mod{}, e
@@ -144,9 +151,13 @@ func (a *api) load(raw, key string) (mod, error) {
 		GameID                                      int    `json:"game_id"`
 		ID                                          int    `json:"mod_id"`
 		Available                                   *bool  `json:"available"`
+		Adult                                       *bool  `json:"contains_adult_content"`
 	}
-	if e = a.read(fmt.Sprintf("/v1/games/%s/mods/%d.json", g, i), key, nil, &d); e != nil {
+	if e = a.readContext(ctx, fmt.Sprintf("/v1/games/%s/mods/%d.json", g, i), key, nil, &d); e != nil {
 		return mod{}, e
+	}
+	if d.Adult == nil || *d.Adult {
+		return mod{}, errors.New("此开发预览仅展示官方明确标记为非成人的内容，当前条目不可展示")
 	}
 	if d.ID != i || d.Name == "" || (d.Available != nil && !*d.Available) {
 		return mod{}, errors.New("此模组不可用，未提供文件或安装步骤")
@@ -161,7 +172,7 @@ func (a *api) load(raw, key string) (mod, error) {
 			Errors []any
 		}
 		q := map[string]any{"query": "query Counts($g:ID!,$m:ID!){mod(gameId:$g,modId:$m){downloads}}", "variables": map[string]any{"g": strconv.Itoa(d.GameID), "m": strconv.Itoa(i)}}
-		if a.read("/v2/graphql", key, q, &ans) == nil && len(ans.Errors) == 0 {
+		if a.readContext(ctx, "/v2/graphql", key, q, &ans) == nil && len(ans.Errors) == 0 {
 			m.Downloads = ans.Data.Mod.Downloads
 		}
 	}
@@ -173,5 +184,5 @@ func (a *api) load(raw, key string) (mod, error) {
 func demoMod() mod {
 	d, e := int64(12840), int64(386)
 	desc := "Requires SMAPI and Content Patcher.\nBack up your save before installing.\nExtract the Moonleaf folder into Stardew Valley/Mods.\nLaunch the game through SMAPI.\nDo not combine this pack with another greenhouse recolor."
-	return mod{Name: "月叶温室", Author: "模笺演示工作室", Version: "1.2.0", Game: "stardewvalley", Summary: "给山谷的温室换上苔绿色窗框与晨雾色玻璃。", Description: desc, Downloads: &d, Endorsements: &e, Steps: steps(desc), Demo: true}
+	return mod{Name: "月叶温室", Author: "Modfolio演示工作室", Version: "1.2.0", Game: "stardewvalley", Summary: "给山谷的温室换上苔绿色窗框与晨雾色玻璃。", Description: desc, Downloads: &d, Endorsements: &e, Steps: steps(desc), Demo: true}
 }

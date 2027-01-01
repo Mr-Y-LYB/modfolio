@@ -1,0 +1,36 @@
+=== RUN   TestInstallRoundTrip
+--- PASS: TestInstallRoundTrip (0.00s)
+=== RUN   TestSafeLocalProfile
+--- PASS: TestSafeLocalProfile (0.00s)
+=== RUN   TestAuthorNotes
+--- PASS: TestAuthorNotes (0.00s)
+=== RUN   TestOfficialURL
+--- PASS: TestOfficialURL (0.00s)
+=== RUN   TestNexusContract
+--- PASS: TestNexusContract (0.01s)
+=== RUN   TestDenialAndUnknown
+--- PASS: TestDenialAndUnknown (0.00s)
+=== RUN   TestTicketBinding
+--- PASS: TestTicketBinding (0.00s)
+=== RUN   TestLoopbackBoundary
+--- PASS: TestLoopbackBoundary (0.00s)
+=== RUN   TestTransferLab
+    modfolio_test.go:171: set MODFOLIO_BENCH=1 for 3 samples per profile
+--- SKIP: TestTransferLab (0.00s)
+=== RUN   TestDiscoveryAndCollections
+--- PASS: TestDiscoveryAndCollections (0.00s)
+=== RUN   TestReleaseCheck
+--- PASS: TestReleaseCheck (0.07s)
+=== RUN   TestPendingRequestsCancel
+--- PASS: TestPendingRequestsCancel (0.00s)
+=== RUN   TestPreviewReleaseChannels
+--- PASS: TestPreviewReleaseChannels (0.00s)
+=== RUN   TestAgeFiltering
+--- PASS: TestAgeFiltering (0.00s)
+=== RUN   TestOnboardingPersistence
+--- PASS: TestOnboardingPersistence (0.00s)
+=== RUN   TestPreviewHarness
+    ui_fixture_test.go:47: manual browser test only
+--- SKIP: TestPreviewHarness (0.00s)
+PASS
+ok  	modfolio	0.129s

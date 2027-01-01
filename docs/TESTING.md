@@ -35,4 +35,4 @@
 
 ## v0.1.1 更新模块回归
 
-[GitHub 官方 Releases API](https://docs.github.com/en/rest/releases/releases)。检查只在用户点击时发起，8 秒超时，无重定向，2 MiB 响应上限，仅解析最近 20 个 Release 的稳定语义版本，拒绝 draft、prerelease 和不可解析版本。通过合成测试覆盖 v0.1.10 > v0.1.9、当前版本、没有稳定记录、异常 JSON、401/403/404/429/500 类错误和超时；不传 Nexus 密钥、GitHub Authorization 或票据。实查私有仓库官方匿名接口返回 HTTP 404，应用对此明确提示私仓不可访问，不冒称已最新版。没有创建真实 release，也没有发送真实 Issue。反馈草稿仅带版本与空白字段，使用者在浏览器自行填写、核对和提交。
+[GitHub 官方 Releases API](https://docs.github.com/en/rest/releases/releases)。检查只在用户点击时发起，8 秒超时，无重定向，2 MiB 响应上限，v0.1.1/0.1.2 仅解析最近 20 个 Release 的稳定语义版本，拒绝 draft、prerelease 和不可解析版本。v0.1.3 开发预览允许合法语义预发布或明确标记为预发布的版本，仍拒绝 draft、非版本标签；稳定发行渠道禁用预发布。通过合成测试覆盖 v0.1.10 > v0.1.9、当前版本、没有稳定记录、异常 JSON、401/403/404/429/500 类错误和超时；不传 Nexus 密钥、GitHub Authorization 或票据。历史私有仓库官方匿名接口曾返回 HTTP 404，应用对此明确提示私仓不可访问，不冒称已最新版。测试不会创建真实 release，也不会发送真实 Issue。反馈草稿仅带版本与空白字段，使用者在浏览器自行填写、核对和提交。
