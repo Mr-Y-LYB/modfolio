@@ -1,0 +1,83 @@
+[
+  {
+    "limit_Bps": 1500000,
+    "measurement": {
+      "Bytes": 8000000,
+      "Seconds": 5.336062674,
+      "MBps": 1.4992327655707742
+    },
+    "trial": 1
+  },
+  {
+    "limit_Bps": 1500000,
+    "measurement": {
+      "Bytes": 8000000,
+      "Seconds": 5.337580433,
+      "MBps": 1.4988064536769108
+    },
+    "trial": 2
+  },
+  {
+    "limit_Bps": 1500000,
+    "measurement": {
+      "Bytes": 8000000,
+      "Seconds": 5.33571898,
+      "MBps": 1.499329336868487
+    },
+    "trial": 3
+  },
+  {
+    "limit_Bps": 3000000,
+    "measurement": {
+      "Bytes": 8000000,
+      "Seconds": 2.670539997,
+      "MBps": 2.995648823454038
+    },
+    "trial": 1
+  },
+  {
+    "limit_Bps": 3000000,
+    "measurement": {
+      "Bytes": 8000000,
+      "Seconds": 2.671821558,
+      "MBps": 2.99421193606523
+    },
+    "trial": 2
+  },
+  {
+    "limit_Bps": 3000000,
+    "measurement": {
+      "Bytes": 8000000,
+      "Seconds": 2.671998785,
+      "MBps": 2.9940133374723823
+    },
+    "trial": 3
+  },
+  {
+    "limit_Bps": 0,
+    "measurement": {
+      "Bytes": 8000000,
+      "Seconds": 0.025211068,
+      "MBps": 317.3209480851823
+    },
+    "trial": 1
+  },
+  {
+    "limit_Bps": 0,
+    "measurement": {
+      "Bytes": 8000000,
+      "Seconds": 0.019574555,
+      "MBps": 408.6938374844281
+    },
+    "trial": 2
+  },
+  {
+    "limit_Bps": 0,
+    "measurement": {
+      "Bytes": 8000000,
+      "Seconds": 0.010939576,
+      "MBps": 731.2897684517206
+    },
+    "trial": 3
+  }
+]

@@ -1,0 +1,247 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestInstallRoundTrip(t *testing.T) {
+	b, e := inspect(demoZip())
+	if e != nil {
+		t.Fatal(e)
+	}
+	root := t.TempDir()
+	for _, n := range []string{"Stardew Valley.exe", "StardewModdingAPI.exe"} {
+		os.WriteFile(filepath.Join(root, n), nil, 0600)
+	}
+	os.Mkdir(filepath.Join(root, "Mods"), 0700)
+	r, e := install(root, b)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = install(root, b); e == nil {
+		t.Fatal("must refuse collision")
+	}
+	target := filepath.Join(root, "Mods", b.ID, "README.txt")
+	orig, _ := os.ReadFile(target)
+	os.WriteFile(target, []byte("user changed"), 0600)
+	if undo(root, r) == nil {
+		t.Fatal("must preserve user edits")
+	}
+	os.WriteFile(target, orig, 0600)
+	if e = undo(root, r); e != nil {
+		t.Fatal(e)
+	}
+	p := filepath.Join(root, ".modfolio", "withdrawn", r.Stamp, "README.txt")
+	if v, e := os.ReadFile(p); e != nil || !bytes.Equal(v, orig) {
+		t.Fatal("backup was not preserved")
+	}
+}
+func TestSafeLocalProfile(t *testing.T) {
+	if _, e := gameRoot(t.TempDir()); e == nil {
+		t.Fatal("wrong game")
+	}
+	for _, n := range []string{"outside/../data.json", "link\\file.json", "C:/bad.json", "CON.txt", "file. ", ".hidden", "NUL", "/abs"} {
+		if safeName(n) {
+			t.Fatal("unexpected accept")
+		}
+	}
+	var x bytes.Buffer
+	w := zip.NewWriter(&x)
+	f, _ := w.Create("manual.pdf")
+	f.Write([]byte("manual"))
+	w.Close()
+	if _, e := inspect(x.Bytes()); e == nil {
+		t.Fatal("unsupported format")
+	}
+}
+func TestAuthorNotes(t *testing.T) {
+	x := steps("[b]Installation[/b]\nRequires SMAPI 4.2.\nDo not combine with pack B.\nExtract the folder into Mods.")
+	if len(x) != 4 || x[1].Label != "检查前置" || x[2].Label != "兼容性提醒" || !strings.Contains(x[1].Text, "4.2") {
+		t.Fatal(x)
+	}
+	if len(steps("Artwork by Jane.")) != 0 {
+		t.Fatal("must not invent steps")
+	}
+}
+func TestOfficialURL(t *testing.T) {
+	for _, s := range []string{"https://www.nexusmods.com/stardewvalley/mods/12?tab=files", "https://nexusmods.com/stardewvalley/mods/12/"} {
+		g, i, e := ref(s)
+		if e != nil || g != "stardewvalley" || i != 12 {
+			t.Fatal(s)
+		}
+	}
+	if _, _, e := ref("https://other.test/game/mods/1"); e == nil {
+		t.Fatal("bad host")
+	}
+}
+func TestNexusContract(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("apikey") != "fixture-key" || r.Header.Get("Application-Name") != "Modfolio" || r.Header.Get("Application-Version") != ver {
+			t.Error("headers")
+		}
+		switch r.URL.Path {
+		case "/v1/users/validate.json":
+			fmt.Fprint(w, `{"name":"fixture","is_premium":false}`)
+		case "/v1/games/stardewvalley/mods/12.json":
+			fmt.Fprint(w, `{"mod_id":12,"game_id":1303,"name":"test","author":"author","description":"Requires SMAPI 4.","available":true}`)
+		case "/v2/graphql":
+			fmt.Fprint(w, `{"data":{"mod":{"downloads":12345}}}`)
+		default:
+			t.Error("wrong contract")
+		}
+	}))
+	defer srv.Close()
+	a := &api{srv.URL, srv.Client()}
+	var u profile
+	if e := a.read("/v1/users/validate.json", "fixture-key", nil, &u); e != nil || u.Name != "fixture" {
+		t.Fatal("validate")
+	}
+	m, e := a.load("https://www.nexusmods.com/stardewvalley/mods/12", "fixture-key")
+	if e != nil || m.Downloads == nil || *m.Downloads != 12345 || len(m.Steps) != 1 || m.Endorsements != nil {
+		t.Fatal(e, m)
+	}
+}
+func TestDenialAndUnknown(t *testing.T) {
+	for _, code := range []int{401, 403, 404, 429} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+		a := &api{srv.URL, srv.Client()}
+		var v any
+		e := a.read("/v1/users/validate.json", "synthetic", nil, &v)
+		srv.Close()
+		if e == nil || !strings.Contains(e.Error(), strconv.Itoa(code)) {
+			t.Fatal(code)
+		}
+	}
+}
+func TestTicketBinding(t *testing.T) {
+	m := mod{Game: "stardewvalley", ModID: 12}
+	base := "nxm://stardewvalley/mods/12/files/9"
+	if _, e := ticket(base, m, profile{}); e == nil {
+		t.Fatal("missing ticket")
+	}
+	if _, e := ticket(base+"?key=test&expires=1", m, profile{}); e == nil {
+		t.Fatal("expired")
+	}
+	if _, e := ticket(base+"?key=test&expires="+strconv.FormatInt(time.Now().Unix()+900, 10), m, profile{}); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := ticket("nxm://other/mods/12/files/9", m, profile{Premium: true}); e == nil {
+		t.Fatal("wrong game")
+	}
+	for _, s := range []string{"http://files.nexusmods.com/file", "https://elsewhere.test/file", "https://files.nexusmods.com.bad.test/"} {
+		u, _ := url.Parse(s)
+		if trustedCDN(u) {
+			t.Fatal("bad CDN")
+		}
+	}
+}
+func TestLoopbackBoundary(t *testing.T) {
+	s := &state{host: "127.0.0.1:12345", token: "fixture", m: demoMod()}
+	for _, opt := range []struct {
+		host, origin, token string
+		code                int
+	}{{s.host, "http://" + s.host, s.token, 200}, {s.host, "https://elsewhere.test", s.token, 403}, {s.host, "http://" + s.host, "", 403}, {"elsewhere.test", "http://" + s.host, s.token, 403}} {
+		r := httptest.NewRequest("POST", "http://"+s.host+"/api/state", nil)
+		r.Host = opt.host
+		r.Header.Set("Origin", opt.origin)
+		r.Header.Set("X-Modfolio-Session", opt.token)
+		w := httptest.NewRecorder()
+		s.handler(w, r)
+		if w.Result().StatusCode != opt.code {
+			t.Fatal(opt, w.Code)
+		}
+	}
+}
+func TestTransferLab(t *testing.T) {
+	if os.Getenv("MODFOLIO_BENCH") != "1" {
+		t.Skip("set MODFOLIO_BENCH=1 for 3 samples per profile")
+	}
+	var rows []map[string]any
+	block := make([]byte, 64_000)
+	for _, cap := range []int{1_500_000, 3_000_000, 0} {
+		for trial := 1; trial <= 3; trial++ {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Length", "8000000")
+				t0 := time.Now()
+				for i := 1; i <= 125; i++ {
+					if cap > 0 {
+						time.Sleep(time.Until(t0.Add(time.Duration(float64(i*len(block)) / float64(cap) * 1e9))))
+					}
+					w.Write(block)
+				}
+			}))
+			t0 := time.Now()
+			res, e := srv.Client().Get(srv.URL)
+			if e != nil {
+				t.Fatal(e)
+			}
+			m, e := measure(res.Body, t0)
+			io.Copy(io.Discard, res.Body)
+			res.Body.Close()
+			srv.Close()
+			if e != nil || m.Bytes != 8_000_000 {
+				t.Fatalf("measurement %v %v", m, e)
+			}
+			rows = append(rows, map[string]any{"limit_Bps": cap, "trial": trial, "measurement": m})
+			t.Logf("loopback limit=%d, trial=%d: %.3f MB/s", cap, trial, m.MBps)
+		}
+	}
+	b, _ := json.MarshalIndent(rows, "", "  ")
+	if path := os.Getenv("MODFOLIO_BENCH_OUT"); path != "" {
+		if e := os.WriteFile(path, b, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+}
+
+func TestDiscoveryAndCollections(t *testing.T) {
+	d := t.TempDir()
+	if _, e := setGame(d, "stardewvalley", "星露谷", false); e != nil {
+		t.Fatal(e)
+	}
+	if g := readGames(d); len(g) != 1 || g[0].Name != "星露谷" {
+		t.Fatal("did not persist")
+	}
+	if _, e := setGame(d, "stardewvalley", "", true); e != nil || len(readGames(d)) != 0 {
+		t.Fatal("did not remove")
+	}
+	if demoFound("Moonleaf", "stardewvalley").Total != 1 || demoFound("Moonleaf", "astroneer").Total != 0 {
+		t.Fatal("demo filtering")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v2/graphql" || r.Header.Get("Application-Name") != "Modfolio" {
+			t.Error("contract")
+		}
+		var j map[string]any
+		json.NewDecoder(r.Body).Decode(&j)
+		data, _ := json.Marshal(j["variables"])
+		for _, v := range []string{"Moonleaf", "WILDCARD", "stardewvalley", "EQUALS"} {
+			if !strings.Contains(string(data), v) {
+				t.Error(v)
+			}
+		}
+		fmt.Fprint(w, `{"data":{"mods":{"totalCount":1,"nodes":[{"modId":42,"name":"Moonleaf","pictureUrl":"https://staticdelivery.nexusmods.com/a.jpg","game":{"domainName":"stardewvalley","name":"Stardew Valley"}}]}}}`)
+	}))
+	defer srv.Close()
+	a := api{srv.URL, srv.Client()}
+	x, e := a.search("Moonleaf", "stardewvalley", 0, "fixture")
+	if e != nil || x.Total != 1 || len(x.Nodes) != 1 || !strings.HasSuffix(x.Nodes[0].URL, "/mods/42") || x.Nodes[0].Picture == "" {
+		t.Fatal(e, x)
+	}
+	if goodImage("https://unrelated.test/foo") != "" || profileLink("javascript:noop") != "" {
+		t.Fatal("untrusted media/profile")
+	}
+}
